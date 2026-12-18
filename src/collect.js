@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path');
 const T = require('./text.js');
 const ROOT = path.join(__dirname, '..');
 const DAY = 864e5;
-const VERSION = 2;                     // 자료 모양이 크게 바뀌어 처음부터 다시 모아야 할 때만 올립니다
+const VERSION = 3;                     // 자료 모양이 크게 바뀌어 처음부터 다시 모아야 할 때만 올립니다
 const NOT_REACHED = '접속하지 못했습니다. 해외에서 오는 접속을 막았거나 잠시 응답이 없는 상태입니다';
 const BLOCKED = '누리집 규칙(robots.txt)이 자동 수집을 막고 있습니다';
 
@@ -182,7 +182,7 @@ async function collect(o) {
     for (let i = 0; i < max; i++) {
       const r = await web.page(i ? T.pageUrl_(s.url, i + 1) : s.url, s.permit);
       if (!r.ok) { if (!i) fail = r; break; }
-      if (!i) head = T.text_((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(r.html) || [])[1]).slice(0, 60) + ' / ' + r.html.length + '자 / ' + T.text_(r.html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' '), true).slice(0, 120);
+      if (!i) head = T.text_((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(r.html) || [])[1]).slice(0, 60) + ' / ' + r.html.length + '자 / ' + (r.html.length < 600 ? r.html : T.text_(r.html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' '), true)).slice(0, 160);
       const n = items.length;
       (s.kind === 'rss' ? T.parseRss_(r.html) : T.parseBoard_(r.html, s)).forEach(it => { if (!got[it.url]) { got[it.url] = 1; items.push(it); } });
       if (items.length === n) break;
@@ -211,7 +211,7 @@ async function collect(o) {
   const texts = {};
   await web.pages(heads.map(a => ({ url: a.url, permit: permit[a.press], a })), (x, r) => {
     const a = x.a, art = r.ok ? T.article_(r.html) : { text: '' }, text = art.text; a.sum = 1;
-    const site = String(art.site || '').split(/ ?[|\-–:] ?/)[0].trim();
+    const site = String(art.site || '').replace(/\(주\)|㈜|주식회사/g, '').trim().split(/ ?[|\-–:] ?/)[0].trim();
     if (!a.type && /\./.test(a.press) && /[가-힣A-Z]/.test(site) && site.length <= 14) st.press[a.press] = site;        // 누리집이 스스로 밝힌 이름
     const full = String(art.title || '').split(/ [|<] | - (?=[^-]{2,14}$)/)[0].trim();
     if (/(\.\.\.|…)$/.test(a.title) && full.length > a.title.length - 3 && T.flat_(full).startsWith(T.flat_(a.title.slice(0, 10)))) a.title = full.slice(0, 160);
@@ -220,7 +220,7 @@ async function collect(o) {
     const s = T.summarize_(a.title, text, kws, !!a.type); if (s[0]) { a.a = s[0]; a.b = s[1]; }
     if (!a.type) a.region = T.place_(a.title, text);
     a.orgs = orgLine(a, text);
-    a.rel = deeper(a, text, kws);
+    a.rel = deeper(a, text, kws, set.ignorePhrases);
   });
   const named = a => { if (st.press[a.press]) a.press = st.press[a.press]; };
   data.articles.forEach(named);
@@ -243,7 +243,8 @@ async function collect(o) {
 }
 
 /** 원문을 읽고 관련도를 다시 매깁니다. 3 제목에 있음, 2 본문에서 중요하게 다룸, 1 잠깐 언급 */
-function deeper(a, text, kws) {
+function deeper(a, text, kws, ignore) {
+  (ignore || []).forEach(w => { text = text.split(w).join(' '); });                  // 부서나 누리집 이름으로만 나온 것은 세지 않습니다
   const out = {}, t = T.flat_(a.title), b = T.flat_(text), lead = T.flat_(text.slice(0, 260));
   kws.forEach(k => {
     if (!a.rel[k.name]) return;

@@ -74,10 +74,11 @@ test('명사형 끝맺음', () => {
 });
 
 test('실제 자료에서 나온 문제들', () => {
-  for (const [a, b] of [['진행합니다', '진행함'], ['지원할 수 없습니다', '지원할 수 없음'], ['발표됐습니다', '발표됨'], ['유지가 어렵습니다', '유지가 어려움'], ['과제입니다', '과제임'], ['나섰습니다', '나섬']]) assert.equal(T.nounEnd_(a + '.'), b);
+  for (const [a, b] of [['진행합니다', '진행함'], ['지원할 수 없습니다', '지원할 수 없음'], ['발표됐습니다', '발표됨'], ['유지가 어렵습니다', '유지가 어려움'], ['과제입니다', '과제임'], ['나섰습니다', '나섬'], ['만 3∼5세 유아다', '만 3∼5세 유아'], ['의미가 크다', '의미가 큼']]) assert.equal(T.nounEnd_(a + '.'), b);
   const html = '<div id="article-view-content-div"><ins class="ad"\n data-ad-slot="10207"></ins><div\n data-x="1"\n class="b">충남교육청이 11일 성과 나눔자리를 개최했다.</div><p>교육청과 지자체 협업 사례를 공유하고 내년 추진 방향을 안내했다.</p><p>참석자들은 소통 방안을 논의했으며 지역자원 안내지도를 함께 살펴보고 의견을 나눴다. 자료는 누리집에 올린다.</p></div>';
   const t = T.article_(html).text; assert.ok(!/data-|>/.test(t) && t.startsWith('충남교육청이'), t);
   assert.equal(T.summarize_('제목', '내년 1월 1일자 인사…역대 최대\n경남교육청이 승진 196명을 포함한 정기인사를 발표했다.\n신규임용은 163명이다.', [])[0], '경남교육청이 승진 196명을 포함한 정기인사를 발표함');
+  assert.equal(T.summarize_('제목', '김 교육감이 16일 호텔에서 열린 행사에서 인사말을 하고 있다.\n/강원교육청 강원교육청은 16일 유보통합포털(https://enter.childinfo.go.kr)에서 우수사례 나눔회를 안내했다.', [])[0], '강원교육청은 16일 유보통합포털에서 우수사례 나눔회를 안내함');
   const b = T.parseBoard_('<table><tr><td><a class="nttInfoBtn" data-id="9">경남교육청, 2027년 1월 1일자 정기인사 단행</a></td><td>2026.12.17</td></tr></table>', { kind: 'ntt', url: 'https://x.example/a/selectNttList.do?mi=1' });
   assert.equal(b[0].date, '2026-12-17');
   const m = T.parseBoard_('<tr><td><a href="#c" onclick="javascript:goView(\'294\', \'108116\', \'0\', null, \'W\', \'1\', \'N\', \'\')">틈새돌봄 안내 강화</a></td><td>2026-10-19</td></tr>', { kind: 'board', url: 'https://www.moe.go.kr/boardCnts/listRenew.do?boardID=294&m=020402&s=moe' });

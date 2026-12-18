@@ -221,6 +221,7 @@ function summarize_(title, text, kws, broken) {
     if (/\d/.test(s)) p += 1.2;
     if (/예정|계획|방침|추진|운영|개최|지원|확대|마련|선정|발표|통과|협약/.test(s)) p += 1;
     if (/[“"”]|교육감은|위원장은|장관은|의원은|원장은|교육장은/.test(s) && /말했다|강조했다|전했다|당부했다|밝혔다$|덧붙였다/.test(s)) p -= 4;
+    if (/(하고|고) 있다\.?$|모습이다|기념\s?촬영|앵커 ?:|밝혀주시기/.test(s) && /인사말|발언|모습|촬영|참석해|앵커|인용/.test(s)) p -= 30;     // 사진 설명과 방송 안내
     if (s.length < 25) p -= 3;
     if (s.length > 170) p -= 1.5;
     return { i: i, s: s, p: p };
@@ -232,7 +233,7 @@ function summarize_(title, text, kws, broken) {
 }
 
 function sentences_(text, broken) {
-  const t = String(text).replace(/\s[-–](?=[가-힣])|\s(?=[□▢■○◦❍▣]\s?[가-힣‘“「])/g, '\n').replace(/\([^()]{0,14}=[^()]{0,14}\)\s*[가-힣]{2,4}\s*기자\s*=?/g, ' ').replace(/\[[^\[\]]{1,20}=[^\[\]]{1,30}\]/g, ' ').replace(/[가-힣]{2,4}\s기자\s*=/g, ' ');
+  const t = String(text).replace(/\(\s*https?:[^)]*\)/g, '').replace(/https?:\/\/[^\s)]+/g, ' ').replace(/(^|\n)\s*(\/\S{2,12}\s|\S{2,12}=[가-힣]{2,4}\s?기자\s?[>\])]\s*)/g, '$1').replace(/\s[-–](?=[가-힣])|\s(?=[□▢■○◦❍▣]\s?[가-힣‘“「])/g, '\n').replace(/\([^()]{0,14}=[^()]{0,14}\)\s*[가-힣]{2,4}\s*기자\s*=?/g, ' ').replace(/\[[^\[\]]{1,20}=[^\[\]]{1,30}\]/g, ' ').replace(/[가-힣]{2,4}\s기자\s*=/g, ' ');
   const out = [], bullet = /^[\s]*[◇◆■□▢▣○●❍△▲▶▷ㅇ※*◦▪•\-–]/, joined = [];
   t.split('\n').map(x => x.trim()).filter(x => x).forEach(line => {          // 줄바꿈으로 끊긴 문장을 잇습니다
     const prev = broken ? joined[joined.length - 1] : '';                  // 기관 누리집의 한글 문서만 한 문장이 여러 줄로 끊깁니다
@@ -294,7 +295,7 @@ function nounEnd_(s) {
   if (ch === '는') return prev + '음';                                // 받는다 → 받음
   if (ch === '든') return prev + '듦';
   if (jong === 4) return prev + make(cho, jung, MIEUM);               // 한다 → 함, 펼친다 → 펼침
-  if (jong === 0) return prev + make(cho, jung, MIEUM);               // 이다 → 임, 크다 → 큼
+  if (jong === 0) return /[이크르쓰트프뜨하되시히기리우]/.test(ch) ? prev + make(cho, jung, MIEUM) : b;   // 이다 → 임, 크다 → 큼, 유아다 → 유아
   return b + '음';
 }
 
@@ -434,6 +435,7 @@ function relevance_(kws, title, text) {
 // ── 언론사 이름 ──
 
 const PRESS = {
+  'mhns.co.kr': 'MHN', 'tvchosun.com': 'TV조선', 'cstimes.com': '컨슈머타임스', 'dkilbo.com': '대경일보', 'jibs.co.kr': 'JIBS', 'jejumaeil.net': '제주매일', 'ujeil.com': '울산제일일보', 'straightnews.co.kr': '스트레이트뉴스', 'lghellovision.net': 'LG헬로비전', 'asiatime.co.kr': '아시아타임즈', 'vegannews.co.kr': '비건뉴스', 'newsclaim.co.kr': '뉴스클레임', 'ddanzi.com': '딴지일보', 'queen.co.kr': '퀸', 'dhnews.co.kr': '대학저널', 'gjdream.com': '광주드림', 'bzeronews.com': '불교공뉴스', 'sentv.co.kr': '서울경제TV', 'skbroadband.com': 'B tv 뉴스',
   'enewstoday.co.kr': '이뉴스투데이', 'daily.hankooki.com': '데일리한국', 'weekly.hankooki.com': '주간한국', 'newsworker.co.kr': '뉴스워커', 'ccdn.co.kr': '충청매일', 'newstnt.com': '뉴스티앤티', 'weeklytoday.com': '위클리오늘', 'megaeconomy.co.kr': '메가경제', 'newsgn.com': '뉴스경남', 'cnbnews.com': 'CNB뉴스', 'tf.co.kr': '더팩트', 'dnews.co.kr': '대한경제', 'kmaeil.com': '경인매일', 'hansbiz.co.kr': '한스경제', 'metroseoul.co.kr': '메트로신문', 'ekn.kr': '에너지경제', 'gndomin.com': '경남도민신문', 'jeonmae.co.kr': '전국매일신문', 'chungnamilbo.co.kr': '충남일보', 'lecturernews.com': '한국강사신문', 'kgnews.co.kr': '경기신문', 'gnmaeil.com': '경남매일', 'bizwnews.com': '비즈월드', 'newsfreezone.co.kr': '뉴스프리존', 'newscj.com': '천지일보', 'lawissue.co.kr': '로이슈', 'industrynews.co.kr': '인더스트리뉴스', 'ziksir.com': '직썰', 'g-enews.com': '글로벌이코노믹', 'safetimes.co.kr': '세이프타임즈', 'greened.kr': '녹색경제신문', 'todaykorea.co.kr': '투데이코리아', 'hidomin.com': '경북도민일보', 'businesspost.co.kr': '비즈니스포스트', 'jndn.com': '전남매일', 'newstomato.com': '뉴스토마토', 'sjbnews.com': '새전북신문', 'mediaus.co.kr': '미디어스', 'sisafocus.co.kr': '시사포커스', 'news2day.co.kr': '뉴스투데이', 'sisajournal.com': '시사저널', 'n.news.naver.com': '네이버 뉴스',
   'yna.co.kr': '연합뉴스', 'newsis.com': '뉴시스', 'news1.kr': '뉴스1', 'chosun.com': '조선일보', 'joongang.co.kr': '중앙일보', 'donga.com': '동아일보', 'hani.co.kr': '한겨레', 'khan.co.kr': '경향신문',
   'hankookilbo.com': '한국일보', 'seoul.co.kr': '서울신문', 'segye.com': '세계일보', 'kmib.co.kr': '국민일보', 'munhwa.com': '문화일보', 'naeil.com': '내일신문', 'mk.co.kr': '매일경제', 'hankyung.com': '한국경제', 'sedaily.com': '서울경제',
