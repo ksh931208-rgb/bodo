@@ -289,7 +289,7 @@ function calc() {
     const head = list.find(r => r[R.id] === r[R.group]) || list.find(r => r[R.org]) || list[list.length - 1];
     const k = tier(head, sizes[head[R.group]]); let best = k;
     list.forEach(r => { const x = tier(r, sizes[r[R.group]]); if (x.p > best.p) best = x; });
-    return { head: head, list: list, t: best.t, p: best.p, at: list.reduce((m, r) => r[R.at] > m ? r[R.at] : m, '') };
+    return { head: head, list: list, t: best.t, p: best.p, at: head[R.at] };
   });
   V = { end, from, mine, term, base, rows, prev, packs, pass, inSpan, sizes, covered: oldest < prevFrom, oldest, hidden: every.filter(inTime).length - term.length };
 }
