@@ -1,5 +1,6 @@
 [
   {"name": "중앙부처(정책브리핑)", "region": "전국", "kind": "korea", "url": "https://www.korea.kr/briefing/pressReleaseList.do", "use": true, "permit": false},
+  {"name": "교육부", "region": "전국", "kind": "board", "url": "https://www.moe.go.kr/boardCnts/listRenew.do?boardID=294&m=020402&s=moe", "use": true, "permit": false},
   {"name": "서울교육청", "region": "서울", "kind": "link:/news/view.do:bbsSn", "url": "https://enews.sen.go.kr/news/list.do?step1=3&step2=1", "use": true, "permit": false},
   {"name": "경기교육청", "region": "경기", "kind": "ntt", "url": "https://www.goe.go.kr/goe/na/ntt/selectNttList.do?bbsId=1922&mi=10102", "use": true, "permit": false},
   {"name": "인천교육청", "region": "인천", "kind": "ntt", "url": "https://www.ice.go.kr/ice/na/ntt/selectNttList.do?bbsId=1519&mi=11620", "use": true, "permit": false},

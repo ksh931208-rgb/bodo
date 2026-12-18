@@ -67,6 +67,7 @@ mark{background:linear-gradient(transparent 12%,var(--mark) 12%,var(--mark) 92%,
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
 .filters select,.filters input{min-height:42px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 12px;font-size:16px}
 .filters select{max-width:200px}.filters input{flex:1 1 180px;max-width:320px}
+.pass{display:inline-flex;align-items:center;gap:7px;min-height:42px;font-size:15px;cursor:pointer}.pass input{width:18px;height:18px;min-height:0;flex:none;accent-color:var(--press)}
 .clear{min-height:42px;padding:0 10px;color:var(--link);font-weight:600;font-size:15px}
 .sum{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px 40px;align-items:end;padding-block:14px 26px;border-bottom:1px solid var(--line)}
 .sum h2{font-size:clamp(25px,3.3vw,36px);font-weight:800;letter-spacing:-.03em;line-height:1.25}
@@ -84,6 +85,7 @@ dl.figs{margin:0}
     <select id="region" aria-label="지역"></select>
     <select id="org" aria-label="관련 기관"></select>
     <input id="q" type="search" placeholder="제목·요약·언론사에서 찾기" aria-label="찾기" autocomplete="off">
+    <label class="pass"><input type="checkbox" id="brief"> 잠깐 언급한 보도도 보기</label>
     <button class="clear" id="clear" hidden>조건 지우기</button>
   </div>
   <section class="sum">
@@ -188,7 +190,7 @@ const el = (tag, attrs, ...kids) => {
 const R = { id: 0, at: 1, org: 2, title: 3, press: 4, a: 5, b: 6, region: 7, orgs: 8, url: 9, rel: 10, group: 11, manual: 12 };
 const PERIODS = [[1, '오늘'], [7, '7일'], [30, '30일'], [90, '90일']];
 const REGIONS = ['전국', '서울', '부산', '대구', '인천', '대전', '울산', '세종', '경기', '강원', '충북', '충남', '전북', '전남광주', '경북', '경남', '제주'];
-const S = { kw: 0, days: 30, type: 'all', region: '', org: '', q: '', span: null, sort: 'new', pack: true, by: 'region', limit: 30, table: false };
+const S = { kw: 0, days: 30, type: 'all', region: '', org: '', q: '', span: null, sort: 'new', pack: true, by: 'region', limit: 30, table: false, brief: false };
 let D = null, V = null;
 
 const keep = { get(k) { try { return localStorage.getItem('bodo.' + k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('bodo.' + k, v); } catch (e) { /* 저장 못 해도 화면은 그대로 씁니다 */ } } };
@@ -260,7 +262,7 @@ function tier(r, size) {
 // ── 고르기 ──
 function calc() {
   const end = today(), from = shift(end, 1 - S.days), prevFrom = shift(from, -S.days);
-  const mine = D.rows.filter(r => r[R.rel][S.kw]);
+  const every = D.rows.filter(r => r[R.rel][S.kw]), mine = every.filter(r => S.brief || r[R.rel][S.kw] > 1 || r[R.manual]);
   const sizes = {}; mine.forEach(r => { sizes[r[R.group]] = (sizes[r[R.group]] || 0) + 1; });
   const q = flat(S.q);
   const pass = (r, skip) => (S.type === 'all' || (S.type === 'org') === !!r[R.org]) && (skip === 'region' || !S.region || r[R.region] === S.region)
@@ -270,7 +272,7 @@ function calc() {
   const term = mine.filter(inTime), base = term.filter(r => pass(r));
   const rows = base.filter(inSpan);
   const prev = mine.filter(r => { const d = r[R.at].slice(0, 10); return d >= prevFrom && d < from && pass(r); });
-  const oldest = D.rows.reduce((m, r) => r[R.at] < m ? r[R.at] : m, '9999').slice(0, 10);
+  const oldest = every.reduce((m, r) => r[R.at] < m && !r[R.org] ? r[R.at] : m, '9999').slice(0, 10);
   const groups = {}; rows.forEach(r => { (groups[r[R.group]] = groups[r[R.group]] || []).push(r); });
   const packs = Object.values(groups).map(list => {
     const head = list.find(r => r[R.id] === r[R.group]) || list.find(r => r[R.org]) || list[list.length - 1];
@@ -278,7 +280,7 @@ function calc() {
     list.forEach(r => { const x = tier(r, sizes[r[R.group]]); if (x.p > best.p) best = x; });
     return { head: head, list: list, t: best.t, p: best.p, at: list.reduce((m, r) => r[R.at] > m ? r[R.at] : m, '') };
   });
-  V = { end, from, mine, term, base, rows, prev, packs, pass, inSpan, sizes, covered: oldest <= shift(prevFrom, 4) };
+  V = { end, from, mine, term, base, rows, prev, packs, pass, inSpan, sizes, covered: oldest < prevFrom, oldest, hidden: every.filter(inTime).length - term.length };
 }
 
 // ── 그리기 ──
@@ -299,7 +301,7 @@ function drawAll() {
   $('warn').hidden = !(late > 40) || !!D.today; $('warn').firstElementChild.textContent = '마지막 수집이 ' + Math.floor(late / 24) + '일 전입니다. 자동 수집이 멈췄는지 확인해 주세요.';
   const end = V.end, from = V.from;
   $('tabs').replaceChildren(...D.keywords.map((k, i) => el('button', { role: 'tab', 'aria-selected': String(i === S.kw), on: { click() { S.kw = i; keep.set('kw', k.name); reset(); } } }, k.name,
-    el('small', { class: 'num' }, comma(D.rows.filter(r => r[R.rel][i] && r[R.at].slice(0, 10) >= from && r[R.at].slice(0, 10) <= end).length)))));
+    el('small', { class: 'num' }, comma(D.rows.filter(r => (r[R.rel][i] > 1 || (r[R.rel][i] && (S.brief || r[R.manual]))) && r[R.at].slice(0, 10) >= from && r[R.at].slice(0, 10) <= end).length)))));
   $('period').replaceChildren(...PERIODS.map(p => el('button', { 'aria-pressed': String(p[0] === S.days), on: { click() { S.days = p[0]; S.span = null; S.limit = 30; load(); } } }, p[1])));
   filters(); summary(); keys(); trend(); where(); list(); sources();
 }
@@ -335,6 +337,8 @@ function summary() {
     if (c[top] > 1) bits.push('가장 많았던 날은 ' + md(top) + '(' + c[top] + '건)입니다');
   }
   if (D.partial) bits.push('실제 보도 가운데 일부만 넣은 미리보기입니다. 건수는 실제보다 적습니다');
+  if (!S.span && S.days > 1 && V.oldest > shift(V.from, 1) && V.oldest < '9999') bits.push('언론 보도는 ' + md(V.oldest) + '부터 모았습니다');
+  if (V.hidden > 0 && S.type === 'all' && !S.span && !S.region && !S.org && !S.q) bits.push('키워드가 잠깐만 나온 ' + comma(V.hidden) + '건은 뺐습니다');
   $('find').textContent = bits.length ? bits.join('. ') + '.' : '';
   const own = rows.filter(r => r[R.region] === D.own.region).length;
   $('figs').replaceChildren(...[['언론 보도', press], ['기관 보도자료', org], [D.own.region + ' 소식', own], ['같은 보도를 묶으면', V.packs.length]].map(x => el('div', {}, el('dt', {}, x[0]), el('dd', {}, comma(x[1]), el('small', {}, '건')))));
@@ -465,6 +469,7 @@ $('region').addEventListener('change', e => set({ region: e.target.value }));
 $('org').addEventListener('change', e => set({ org: e.target.value }));
 let typing; $('q').addEventListener('input', e => { clearTimeout(typing); typing = setTimeout(() => set({ q: e.target.value }), 200); });
 $('clear').addEventListener('click', reset);
+$('brief').addEventListener('change', e => { S.brief = e.target.checked; S.limit = 30; draw(); });
 $('pack').addEventListener('change', e => { S.pack = e.target.checked; S.limit = 30; list(); });
 $('moreBtn').addEventListener('click', () => { S.limit += 30; list(); });
 $('csv').addEventListener('click', csv);

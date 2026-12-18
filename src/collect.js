@@ -4,6 +4,7 @@ const fs = require('fs'), path = require('path');
 const T = require('./text.js');
 const ROOT = path.join(__dirname, '..');
 const DAY = 864e5;
+const VERSION = 2;                     // 자료 모양이 크게 바뀌어 처음부터 다시 모아야 할 때만 올립니다
 const NOT_REACHED = '접속하지 못했습니다. 해외에서 오는 접속을 막았거나 잠시 응답이 없는 상태입니다';
 const BLOCKED = '누리집 규칙(robots.txt)이 자동 수집을 막고 있습니다';
 
@@ -22,11 +23,14 @@ function readConfig(dir) {
   return { keywords, overrides, settings: readJson(path.join(dir, 'settings.json')), sources: readJson(path.join(dir, 'sources.json')) };
 }
 
+const fresh = () => ({ v: VERSION, naver: {}, korea: {}, boardTerms: [], seen: {}, sources: {}, press: {}, log: [], last: '' });
+
 function readData(dir) {
-  const lf = path.join(dir, 'articles.jsonl');
+  const lf = path.join(dir, 'articles.jsonl'), old = readJson(path.join(dir, 'state.json'), null);
+  if (!old || old.v !== VERSION) return { articles: [], state: fresh() };
   return {
     articles: fs.existsSync(lf) ? fs.readFileSync(lf, 'utf8').split('\n').filter(x => x).map(x => JSON.parse(x)) : [],
-    state: readJson(path.join(dir, 'state.json'), { naver: {}, korea: {}, boardTerms: [], seen: {}, sources: {}, log: [], last: '' })
+    state: old
   };
 }
 
@@ -40,8 +44,19 @@ function writeData(dir, data) {
 
 function reader(fetchFn, agent, wait) {
   const robots = {}, dead = {};
+  const jar = {};
+  /** 주소를 읽습니다. 처음 들어갈 때 쿠키를 주고 되돌려 보내는 누리집이 있어, 브라우저처럼 쿠키를 들고 따라갑니다. */
   const get = async (url, opt) => {
-    const res = await fetchFn(T.encodeUrl_(url), Object.assign({ redirect: 'follow', signal: AbortSignal.timeout(25000) }, opt, { headers: Object.assign({ 'User-Agent': agent, 'Accept-Language': 'ko-KR,ko;q=0.9' }, (opt || {}).headers) }));
+    let res, to = T.encodeUrl_(url);
+    const signal = (opt || {}).signal || AbortSignal.timeout(25000);
+    for (let hop = 0; hop < 8; hop++) {
+      const h = T.host_(to), headers = Object.assign({ 'User-Agent': agent, 'Accept-Language': 'ko-KR,ko;q=0.9', Accept: 'text/html,application/json;q=0.9,*/*;q=0.8' }, (opt || {}).headers);
+      if (jar[h]) headers.Cookie = Object.keys(jar[h]).map(k => k + '=' + jar[h][k]).join('; ');
+      res = await fetchFn(to, Object.assign({}, opt, { redirect: 'manual', signal, headers }));
+      (res.headers.getSetCookie ? res.headers.getSetCookie() : []).forEach(c => { const m = /^([^=;]+)=([^;]*)/.exec(c); if (m) (jar[h] = jar[h] || {})[m[1].trim()] = m[2]; });
+      const next = res.status >= 300 && res.status < 400 && res.headers.get('location'); if (!next) break;
+      to = T.encodeUrl_(new URL(next, to).href);
+    }
     const buf = Buffer.from(await res.arrayBuffer());
     const cs = (/charset=["']?([\w-]+)/i.exec(res.headers.get('content-type') || '') || /<meta[^>]+charset=["']?([\w-]+)/i.exec(buf.slice(0, 3000).toString('latin1')) || [])[1] || 'utf-8';
     return { code: res.status, text: /euc-kr|ks_c|949/i.test(cs) ? new TextDecoder('euc-kr').decode(buf) : buf.toString('utf8') };
@@ -71,7 +86,7 @@ function reader(fetchFn, agent, wait) {
   const pages = async (list, each) => {
     const hosts = {}; list.forEach(x => { const h = T.host_(x.url); (hosts[h] = hosts[h] || []).push(x); });
     const queue = Object.values(hosts);
-    await Promise.all(Array.from({ length: 8 }, async () => { let q; while ((q = queue.shift())) for (const x of q) { each(x, await page(x.url, x.permit)); await wait(250); } }));
+    await Promise.all(Array.from({ length: 12 }, async () => { let q; while ((q = queue.shift())) for (const x of q) { each(x, await page(x.url, x.permit)); await wait(250); } }));
   };
   return { get, page, pages };
 }
@@ -85,7 +100,7 @@ async function collect(o) {
   const kws = cfg.keywords, set = cfg.settings, terms = [].concat(...kws.map(k => k.terms));
   const notes = [], added = { news: 0, official: 0, ai: 0 }, t0 = Date.now(), desc = {};
   const ago = n => new Date(now.getTime() - n * DAY), note = t => { if (!notes.includes(t)) notes.push(t); };
-  const status = (name, r) => { const s = st.sources[name] || {}; st.sources[name] = { ok: !!r.ok, why: r.why, at: T.stamp_(now), fails: r.ok ? 0 : (s.fails || 0) + 1 }; };
+  const status = (name, r) => { const s = st.sources[name] || {}; st.sources[name] = Object.assign({ ok: !!r.ok, why: r.why, at: T.stamp_(now), fails: r.ok ? 0 : (s.fails || 0) + 1 }, r.info ? { info: r.info } : {}); };
 
   // 기사 넣기
   const ids = {}, same = {}, twin = (p, t) => p + '|' + String(t).replace(/[^가-힣A-Za-z0-9]/g, '');
@@ -94,7 +109,7 @@ async function collect(o) {
   const add = x => {
     const id = T.id_(x.url), old = ids[id] || same[twin(x.press, x.title)];
     if (old) { Object.keys(x.rel).forEach(k => { if (!(old.rel[k] >= x.rel[k])) old.rel[k] = x.rel[k]; }); return false; }
-    const s = T.summarize_(x.title, x.desc, kws);
+    const s = T.summarize_(x.title, x.desc, kws, !!x.type);
     const a = { id, at: x.at, type: x.type, title: x.title, press: x.press, a: s[0], b: s[1], region: x.region || T.place_(x.title, x.desc), orgs: [], url: x.url, rel: x.rel, group: id, sum: 0, got: T.stamp_(now) };
     a.orgs = orgLine(a, x.desc); desc[id] = x.desc || '';
     ids[id] = a; same[twin(a.press, a.title)] = a; data.articles.push(a);
@@ -163,17 +178,19 @@ async function collect(o) {
     const was = st.sources[s.name] || {};
     if (!s.permit && was.fails >= 6 && now - new Date(was.at.replace(' ', 'T') + ':00+09:00') < 6.5 * DAY) return;   // 계속 못 읽는 곳은 일주일에 한 번만 다시 봅니다
     const items = [], got = {}, max = s.kind === 'rss' ? 1 : deep || !was.ok ? 5 : 2;
-    let fail = null;
+    let fail = null, head = '';
     for (let i = 0; i < max; i++) {
       const r = await web.page(i ? T.pageUrl_(s.url, i + 1) : s.url, s.permit);
       if (!r.ok) { if (!i) fail = r; break; }
+      if (!i) head = T.text_((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(r.html) || [])[1]).slice(0, 60) + ' / ' + r.html.length + '자 / ' + T.text_(r.html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' '), true).slice(0, 120);
       const n = items.length;
       (s.kind === 'rss' ? T.parseRss_(r.html) : T.parseBoard_(r.html, s)).forEach(it => { if (!got[it.url]) { got[it.url] = 1; items.push(it); } });
       if (items.length === n) break;
       await wait(400);
     }
-    if (!fail && !items.length) fail = { ok: false, why: '목록은 열렸지만 글을 찾지 못했습니다. 게시판 구조가 바뀌었을 수 있습니다' };
-    status(s.name, fail || { ok: true, why: '' });
+    if (!fail && !items.length) fail = { ok: false, why: '목록은 열렸지만 글을 찾지 못했습니다. 게시판 구조가 바뀌었을 수 있습니다', info: head };
+    const days = items.map(x => x.date).filter(x => x).sort();
+    status(s.name, fail || { ok: true, why: '', info: items.length + '건, ' + (days[0] || '') + '~' + (days[days.length - 1] || '') });
     items.forEach(it => { const id = T.id_(it.url); if (st.seen[id]) return; st.seen[id] = T.ymd_(now); if (!it.date || it.date >= floor30) todo.push({ url: it.url, permit: s.permit, s, it }); });
   }));
   st.boardTerms = terms;
@@ -193,13 +210,23 @@ async function collect(o) {
   const heads = data.articles.filter(a => a.group === a.id && !a.sum && a.at >= T.ymd_(ago(45))).sort((x, y) => most(y) - most(x) || (x.at < y.at ? 1 : -1)).slice(0, set.readMax);
   const texts = {};
   await web.pages(heads.map(a => ({ url: a.url, permit: permit[a.press], a })), (x, r) => {
-    const a = x.a, text = r.ok ? T.article_(r.html).text : ''; a.sum = 1;
+    const a = x.a, art = r.ok ? T.article_(r.html) : { text: '' }, text = art.text; a.sum = 1;
+    const site = String(art.site || '').split(/ ?[|\-–:] ?/)[0].trim();
+    if (!a.type && /\./.test(a.press) && /[가-힣A-Z]/.test(site) && site.length <= 14) st.press[a.press] = site;        // 누리집이 스스로 밝힌 이름
+    const full = String(art.title || '').split(/ [|<] | - (?=[^-]{2,14}$)/)[0].trim();
+    if (/(\.\.\.|…)$/.test(a.title) && full.length > a.title.length - 3 && T.flat_(full).startsWith(T.flat_(a.title.slice(0, 10)))) a.title = full.slice(0, 160);
     if (text.length <= 120) return;
     texts[a.id] = text; a.sum = 2;
-    const s = T.summarize_(a.title, text, kws); if (s[0]) { a.a = s[0]; a.b = s[1]; }
+    const s = T.summarize_(a.title, text, kws, !!a.type); if (s[0]) { a.a = s[0]; a.b = s[1]; }
     if (!a.type) a.region = T.place_(a.title, text);
     a.orgs = orgLine(a, text);
+    a.rel = deeper(a, text, kws);
   });
+  const named = a => { if (st.press[a.press]) a.press = st.press[a.press]; };
+  data.articles.forEach(named);
+  // 같은 묶음의 다른 기사도 대표 기사만큼 관련이 있다고 봅니다
+  const byId = {}; data.articles.forEach(a => { byId[a.id] = a; });
+  data.articles.forEach(a => { const h = byId[a.group]; if (h && h !== a) Object.keys(a.rel).forEach(k => { if (h.rel[k] > a.rel[k]) a.rel[k] = Math.min(2, h.rel[k]); }); });
   if (env.GEMINI_KEY && heads.length) {
     try { added.ai = await gemini(heads.map(a => ({ a, text: texts[a.id] || desc[a.id] || a.a + ' ' + a.b })), env.GEMINI_KEY, web, wait); }
     catch (e) { note('AI 요약을 멈추고 기본 요약으로 넣었습니다: ' + e.message); }
@@ -213,6 +240,17 @@ async function collect(o) {
   st.last = T.stamp_(now);
   st.log = [Object.assign({ at: st.last, sec: Math.round((Date.now() - t0) / 1000) }, added, { notes })].concat(st.log).slice(0, 120);
   return { added, notes };
+}
+
+/** 원문을 읽고 관련도를 다시 매깁니다. 3 제목에 있음, 2 본문에서 중요하게 다룸, 1 잠깐 언급 */
+function deeper(a, text, kws) {
+  const out = {}, t = T.flat_(a.title), b = T.flat_(text), lead = T.flat_(text.slice(0, 260));
+  kws.forEach(k => {
+    if (!a.rel[k.name]) return;
+    const n = Math.max(...k.terms.map(w => b.split(T.flat_(w)).length - 1)), inLead = k.terms.some(w => lead.includes(T.flat_(w)));
+    out[k.name] = k.terms.some(w => t.includes(T.flat_(w))) ? 3 : n >= 3 || inLead || (n === 2 && text.length < 900) ? 2 : 1;
+  });
+  return out;
 }
 
 function group(articles, terms, now) {

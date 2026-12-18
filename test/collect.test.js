@@ -33,7 +33,7 @@ function site(log, o = {}) {
     return r('', 404);
   };
 }
-const empty = () => ({ articles: [], state: { naver: {}, korea: {}, boardTerms: [], seen: {}, sources: {}, log: [], last: '' } });
+const empty = () => ({ articles: [], state: { naver: {}, korea: {}, boardTerms: [], seen: {}, sources: {}, press: {}, log: [], last: '' } });
 const env = { NAVER_ID: 'ID', NAVER_SECRET: 'S' }, wait = async () => {};
 
 test('수집: 넣기, 거르기, 묶기, 요약, 상태', async () => {
@@ -43,7 +43,7 @@ test('수집: 넣기, 거르기, 묶기, 요약, 상태', async () => {
   assert.ok(!t.some(x => /채용|상관없는|오래된|흙 속|겨울방학/.test(x)), t.join(' / '));
   const a = data.articles.find(x => x.press === '베이비뉴스'), b = data.articles.find(x => x.press === '뉴시스');
   assert.equal(a.group, b.group); assert.equal(a.url, 'https://www.ibabynews.com/a?idxno=1'); assert.equal(a.region, '충남'); assert.match(a.a, /개최함$/); assert.match(a.b, /안내함$/);
-  const g = data.articles.find(x => x.press === '경기교육청'); assert.equal(g.rel['유보통합'], 1); assert.equal(g.title, '경기교육청, 성과 공유회 개최'); assert.match(g.a, /개최함$/);
+  const g = data.articles.find(x => x.press === '경기교육청'); assert.equal(g.rel['유보통합'], 2); assert.equal(g.title, '경기교육청, 성과 공유회 개최'); assert.match(g.a, /개최함$/);
   const s = data.state.sources; assert.ok(s['네이버 뉴스'].ok && s['중앙부처'].ok && s['서울교육청'].ok); assert.match(s['충남교육청'].why, /robots/); assert.match(s['먼 곳'].why, /접속하지 못/);
   assert.ok(!log.some(u => /c\.example\/news/.test(u)), '막힌 게시판을 읽으면 안 됨'); assert.ok(!log.some(u => /newsis\.com\/view/.test(u)), '막힌 기사를 읽으면 안 됨');
   assert.ok(!JSON.stringify(data).includes('저작권자') && !('desc' in data.articles[0]), '원문과 설명문은 저장하지 않음');
@@ -71,4 +71,23 @@ test('설정 파일을 읽을 수 있다', () => {
 test('명사형 끝맺음', () => {
   const t = { '개최했다': '개최함', '열렸다': '열림', '올랐다': '오름', '받았다': '받음', '만들었다': '만듦', '모았다': '모음', '확대할 계획이라고 밝혔다': '확대할 계획', '회의를 개최한다고 18일 밝혔다': '회의를 개최함' };
   for (const k in t) assert.equal(T.nounEnd_(k + '.'), t[k]);
+});
+
+test('실제 자료에서 나온 문제들', () => {
+  for (const [a, b] of [['진행합니다', '진행함'], ['지원할 수 없습니다', '지원할 수 없음'], ['발표됐습니다', '발표됨'], ['유지가 어렵습니다', '유지가 어려움'], ['과제입니다', '과제임'], ['나섰습니다', '나섬']]) assert.equal(T.nounEnd_(a + '.'), b);
+  const html = '<div id="article-view-content-div"><ins class="ad"\n data-ad-slot="10207"></ins><div\n data-x="1"\n class="b">충남교육청이 11일 성과 나눔자리를 개최했다.</div><p>교육청과 지자체 협업 사례를 공유하고 내년 추진 방향을 안내했다.</p><p>참석자들은 소통 방안을 논의했으며 지역자원 안내지도를 함께 살펴보고 의견을 나눴다. 자료는 누리집에 올린다.</p></div>';
+  const t = T.article_(html).text; assert.ok(!/data-|>/.test(t) && t.startsWith('충남교육청이'), t);
+  assert.equal(T.summarize_('제목', '내년 1월 1일자 인사…역대 최대\n경남교육청이 승진 196명을 포함한 정기인사를 발표했다.\n신규임용은 163명이다.', [])[0], '경남교육청이 승진 196명을 포함한 정기인사를 발표함');
+  const b = T.parseBoard_('<table><tr><td><a class="nttInfoBtn" data-id="9">경남교육청, 2027년 1월 1일자 정기인사 단행</a></td><td>2026.12.17</td></tr></table>', { kind: 'ntt', url: 'https://x.example/a/selectNttList.do?mi=1' });
+  assert.equal(b[0].date, '2026-12-17');
+  const m = T.parseBoard_('<tr><td><a href="#c" onclick="javascript:goView(\'294\', \'108116\', \'0\', null, \'W\', \'1\', \'N\', \'\')">틈새돌봄 안내 강화</a></td><td>2026-10-19</td></tr>', { kind: 'board', url: 'https://www.moe.go.kr/boardCnts/listRenew.do?boardID=294&m=020402&s=moe' });
+  assert.match(m[0].url, /viewRenew\.do\?boardID=294&boardSeq=108116/);
+  assert.equal(T.place_('박홍근 "초과세수 검토"', '(세종=연합뉴스) 기획예산처 장관은 정부세종청사에서 예산 집행 계획을 밝혔다.'), '전국');
+  assert.deepEqual(T.orgs_('충남 학생 한국회계 대회', '도민감사원 제도를 안내했다'), []);
+});
+
+test('쿠키를 주고 되돌려 보내는 누리집도 읽는다', async () => {
+  const f = async (url, o) => { const ok = /sid=1/.test(o.headers.Cookie || ''); return /robots/.test(url) ? new Response('', { status: 404 }) : ok ? new Response('<tr><td><a class="nttInfoBtn" data-id="3">유보통합 추진 안내 자료</a></td><td>2026.12.17</td></tr>') : new Response('', { status: 302, headers: { location: url, 'set-cookie': 'sid=1; Path=/' } }); };
+  const data = empty(); await collect({ config: cfg({ sources: [{ name: '대구교육청', region: '대구', kind: 'ntt', url: 'https://d.example/a/selectNttList.do?mi=1', use: true }] }), data, env: {}, now: NOW, wait, fetch: f });
+  assert.ok(data.state.sources['대구교육청'].ok); assert.equal(data.articles.length, 1);
 });

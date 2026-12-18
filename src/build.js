@@ -6,7 +6,8 @@ const T = require('./text.js');
 
 function payload(cfg, data, now, build) {
   const floor = T.ymd_(new Date(now.getTime() - 190 * 864e5)), set = cfg.settings, st = data.state;
-  const rows = data.articles.filter(a => a.at >= floor && cfg.overrides[a.id] !== '숨김').map(a => {
+  const skip = set.skipTitles || [], flat = x => x.replace(/\s/g, '');
+  const rows = data.articles.filter(a => a.at >= floor && cfg.overrides[a.id] !== '숨김' && !skip.some(w => flat(a.title).includes(flat(w)))).map(a => {
     const rel = {}; cfg.keywords.forEach((k, i) => { if (a.rel[k.name]) rel[i] = a.rel[k.name]; });
     return [a.id, a.at, a.type, a.title, (set.press || {})[a.press] || a.press, a.a, a.b, a.region, a.orgs.join(', '), a.url, rel, a.group, cfg.overrides[a.id] || ''];
   }).filter(r => Object.keys(r[10]).length);

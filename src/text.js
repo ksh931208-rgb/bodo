@@ -82,12 +82,12 @@ function robotsParse_(txt) {
 function article_(html) {
   const meta = n => { const m = new RegExp('<meta[^>]+(?:property|name)=["\']' + n + '["\'][^>]*>', 'i').exec(html); return m ? text_(decode_((/content=(["'])([\s\S]*?)\1/i.exec(m[0]) || [])[2] || '')) : ''; };
   const h = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|noscript|iframe|figure|figcaption|header|footer|nav|aside|button|select)\b[\s\S]*?<\/\1>/gi, ' ');
-  const marks = [/id=["']article-view-content-div["']/i, /itemprop=["']articleBody["']/i, /id=["']dic_area["']/i, /class=["'][^"']*(bbsV_cont|bd-view__vcontent|board-content-inner|article_body|articleBody|article-body|article_txt|news_body|view_cont|bo_con|bbs_con|bdvCntWrap|viewBox|newsct_article|story-news|article_view)[^"']*["']/i, /<article\b/i];
+  const marks = [/id=["']txt["']/i, /id=["']article-view-content-div["']/i, /itemprop=["']articleBody["']/i, /id=["']dic_area["']/i, /class=["'][^"']*(bbsV_cont|bd-view__vcontent|board-content-inner|article_body|articleBody|article-body|article_txt|news_body|view_cont|bo_con|bbs_con|bdvCntWrap|viewBox|newsct_article|story-news|article_view)[^"']*["']/i, /<article\b/i];
   let text = '';
   for (const re of marks) {
     const m = re.exec(h); if (!m) continue;
     const from = h.indexOf('>', m.index) + 1;
-    text = lines_(h.slice(from, from + 14000));
+    text = lines_(h.slice(from, from + 20000).replace(/<[^>]*$/, ''));
     if (text.length > 120) break;
   }
   if (text.length <= 120) {
@@ -95,10 +95,10 @@ function article_(html) {
     if (ps.join(' ').length > 120) text = ps.join('\n');
   }
   if (text.length <= 120) text = meta('og:description').length > 80 ? meta('og:description') : text;
-  return { title: meta('og:title'), text: cut_(text).slice(0, 2600) };
+  return { title: meta('og:title'), site: meta('og:site_name'), text: cut_(text).slice(0, 2600) };
 }
 
-function lines_(h) { return h.replace(/<\/(p|div|li|tr|h\d|dd)>|<br[^>]*>/gi, '\n').split('\n').map(text_).filter(t => t).join('\n'); }
+function lines_(h) { return h.replace(/<ins\b[\s\S]*?<\/ins>/gi, ' ').replace(/\s+/g, ' ').replace(/<\/(p|div|li|tr|h\d|dd)>|<br[^>]*>/gi, '\n').split('\n').map(text_).filter(t => t).join('\n'); }
 
 /** 본문 뒤에 붙는 저작권·관련 기사 줄부터 잘라 냅니다. */
 function cut_(t) {
@@ -153,7 +153,7 @@ function parseBoard_(html, s) {
       const m = /goView\(\s*['"](\d+)['"]\s*,\s*['"](\d+)['"]/.exec(click + ' ' + href) || /boardID=(\d+)&(?:amp;)?boardSeq=(\d+)/.exec(href);
       if (!m) return;
       key = m[2];
-      url = s.url.split('?')[0].replace('list.do', 'view.do') + '?boardID=' + m[1] + '&boardSeq=' + key + '&lev=0&searchType=null&statusYN=W&page=1&s=' + q.s + '&m=' + q.m + '&opType=N';
+      url = s.url.split('?')[0].replace('list', 'view') + '?boardID=' + m[1] + '&boardSeq=' + key + '&lev=0&searchType=null&statusYN=W&page=1&s=' + q.s + '&m=' + q.m + '&opType=N';
     } else {                                                       // link:주소 조각:글번호 이름
       const p = s.kind.split(':'), want = decode_(href);
       if (want.indexOf(p[1]) < 0 || want.indexOf(p[2] + '=') < 0) return;
@@ -165,7 +165,7 @@ function parseBoard_(html, s) {
     if (title.length < 5) return;                                  // 사진이나 첨부만 걸린 링크
     seen[key] = 1;
     const row = rowAround_(body, a);
-    out.push({ url: url, title: title, date: dateIn_(row) });
+    out.push({ url: url, title: title, date: postDate_(row, a, body) });
   });
   return out;
 }
@@ -177,6 +177,12 @@ function boardTitle_(a) {
   const attr = text_(a.attr.title || '').replace(/\s*(새\s?창|자세히 보기|상세보기|바로가기|페이지 이동).*$/, '');
   if (attr.length >= 8 && (t.length > 120 || t.length < 5)) t = attr;
   return t.replace(/^\[?(새\s?글|NEW|N)\]?\s+/i, '').replace(/^\[[가-힣·]{1,14}(과|관|실|원|청|단|국|센터)\]\s*/, '').replace(/\s+(새\s?글|NEW|N)$/i, '').slice(0, 160).trim();
+}
+
+/** 게시일을 찾습니다. 제목에 적힌 날짜(1월 1일자 인사 등)를 먼저 집지 않도록 링크 밖을 먼저 봅니다. */
+function postDate_(row, a, body) {
+  const link = body.slice(a.start, a.end), today = ymd_(new Date(Date.now() + 864e5));
+  return [row.split(link).join(' '), link.replace(/<(strong|h\d)[^>]*>[\s\S]*?<\/\1>/gi, ' '), row].map(dateIn_).find(d => d && d <= today) || '';
 }
 
 /** 링크를 둘러싼 한 줄(tr·li·div)을 잘라 냅니다. 날짜는 보통 이 안에 있습니다. */
@@ -204,9 +210,9 @@ function parseRss_(xml) {
 // ── 2줄 요약 ──
 
 /** AI 없이 만드는 2줄 요약: 핵심 문장 두 개를 골라 '~함' 꼴로 줄입니다. */
-function summarize_(title, text, kws) {
+function summarize_(title, text, kws, broken) {
   const terms = [].concat.apply([], kws.map(k => k.terms));
-  const list = sentences_(text);
+  const list = sentences_(text, broken);
   if (!list.length) return ['', ''];
   const tk = groupKey_(title, []);
   const score = list.map((s, i) => {
@@ -225,18 +231,18 @@ function summarize_(title, text, kws) {
   return [two[0] || '', two[1] || ''];
 }
 
-function sentences_(text) {
+function sentences_(text, broken) {
   const t = String(text).replace(/\s[-–](?=[가-힣])|\s(?=[□▢■○◦❍▣]\s?[가-힣‘“「])/g, '\n').replace(/\([^()]{0,14}=[^()]{0,14}\)\s*[가-힣]{2,4}\s*기자\s*=?/g, ' ').replace(/\[[^\[\]]{1,20}=[^\[\]]{1,30}\]/g, ' ').replace(/[가-힣]{2,4}\s기자\s*=/g, ' ');
   const out = [], bullet = /^[\s]*[◇◆■□▢▣○●❍△▲▶▷ㅇ※*◦▪•\-–]/, joined = [];
   t.split('\n').map(x => x.trim()).filter(x => x).forEach(line => {          // 줄바꿈으로 끊긴 문장을 잇습니다
-    const prev = joined[joined.length - 1];
+    const prev = broken ? joined[joined.length - 1] : '';                  // 기관 누리집의 한글 문서만 한 문장이 여러 줄로 끊깁니다
     if (prev && /^(은|는|이|가|을|를|에|의|와|과|로|으로|에서|개|명|월|일|년|곳)\s/.test(line) && /[가-힣\d)’”'"]$/.test(prev)) joined[joined.length - 1] = prev + line;
     else if (prev && prev.length > 12 && !/[.!?…”’"'」』)]$|[다임음함됨]$/.test(prev) && !bullet.test(line)) joined[joined.length - 1] = prev + ' ' + line;
     else joined.push(line);
   });
   joined.forEach(line => {
     line.replace(/([다요음함됨임])\.(?=\s|$|[가-힣“"‘'△▲○])/g, '$1.\u0001').split('\u0001').forEach(s => {
-      s = s.replace(/^[\s◇◆■□▢▣○●❍△▲▶▷◦▪•\-–·ㅇ※*]+/, '').replace(/^[)\]』」][은는이가을를의]?\s+/, '').replace(/\s+/g, ' ').trim();
+      s = s.replace(/^[\s|◇◆■□▢▣○●❍△▲▶▷◦▪•\-–·ㅇ※*①-⑳]+/, '').replace(/^[)\]』」][은는이가을를의]?\s+/, '').replace(/\s+/g, ' ').trim();
       if (s.length < 12 || /^(\.\.\.|…)/.test(s) && s.length < 30) return;
       if (!/다[.”"’']*$/.test(s)) { if (!/(\.\.\.|…)$/.test(s) && s.length < 40) return; }
       out.push(s.replace(/^(\.\.\.|…)\s*/, ''));
@@ -260,6 +266,7 @@ function short_(s) {
 
 /** '~했다.'를 '~함'처럼 명사형으로 바꿉니다. */
 function nounEnd_(s) {
+  s = plain_(s.replace(/[.\s]+$/, ''));
   s = s.replace(/[.\s]+$/, '').replace(/(이라고|라고|다고)\s?(\d{1,2}일\s?)?(밝혔다|전했다|설명했다|말했다|덧붙였다)$/, (m, a) => a === '이라고' ? '이다' : '다').replace(/하겠다$/, '할 계획');
   s = s.replace(/(예정|계획|방침|전망|상황|수준|셈|것)이다$/, '$1').replace(/것$/, '것임').replace(/(할|될) 것임$/, (m, a) => a === '할' ? '할 예정' : '될 전망');
   if (!/다$/.test(s)) return s.replace(/(\.\.\.|…)$/, '…');
@@ -289,6 +296,12 @@ function nounEnd_(s) {
   if (jong === 4) return prev + make(cho, jung, MIEUM);               // 한다 → 함, 펼친다 → 펼침
   if (jong === 0) return prev + make(cho, jung, MIEUM);               // 이다 → 임, 크다 → 큼
   return b + '음';
+}
+
+/** '했습니다'를 '했다'로, '어렵다'를 '어려움'으로 맞춥니다. */
+function plain_(s) {
+  s = s.replace(/습니다$/, '다').replace(/입니다$/, '이다').replace(/([가-힣])니다$/, (m, c) => { const n = c.charCodeAt(0) - 0xAC00; return n % 28 === 17 ? String.fromCharCode(0xAC00 + n - 13) + '다' : m; });
+  return s.replace(/([렵롭깝답럽쉽겁볍맵춥덥갑])다$/, (m, c) => String.fromCharCode(c.charCodeAt(0) - 17) + '움');
 }
 
 /** 어간을 명사형으로: 만들었다 → 만듦, 두었다 → 둠, 받았다 → 받음 */
@@ -329,16 +342,16 @@ const CITY = {
   '서울': ['강남(?!교육지원청) 서초 송파 노원 마포 관악 동작 성북 은평 종로 용산 영등포 구로 금천 양천 강북구 도봉 중랑 광진 동대문 서대문', ''], '제주': ['서귀포', ''], '울산': ['울주 강남교육지원청 강북교육지원청', ''], '대전': ['유성구 대덕구', ''], '세종': ['', '']
 };
 
-const CENTRAL = [['교육부', /교육부(?!장)/g], ['보건복지부', /보건복지부|복지부/g], ['국가교육위원회', /국가교육위원회|국교위/g], ['국회', /국회/g], ['감사원', /감사원/g], ['청와대', /청와대|대통령실/g],
-  ['성평등가족부', /성평등가족부|여성가족부/g], ['기획예산처', /기획예산처/g], ['행정안전부', /행정안전부|행안부/g], ['인구전략위원회', /인구전략위원회|저출산고령사회위원회|저출산위/g],
-  ['교육감협의회', /교육감협의회/g], ['육아정책연구소', /육아정책연구소/g], ['한국보육진흥원', /보육진흥원/g], ['어린이집총연합회', /어린이집총연합회|한어총/g],
-  ['유치원총연합회', /유치원총연합회|한유총/g], ['국공립유치원교원연합회', /국공립유치원교원연합회/g], ['교총', /교원단체총연합회|교총/g], ['전교조', /전국교직원노동조합|전교조/g], ['교사노조', /교사노동조합|교사노조/g]];
+const CENTRAL = [['교육부', /(?<![가-힣])(?:교육부(?!장))/g], ['보건복지부', /(?<![가-힣])(?:보건복지부|복지부)/g], ['국가교육위원회', /(?<![가-힣])(?:국가교육위원회|국교위)/g], ['국회', /(?<![가-힣])(?:국회)/g], ['감사원', /(?<![가-힣])(?:감사원)/g], ['청와대', /(?<![가-힣])(?:청와대|대통령실)/g],
+  ['성평등가족부', /(?<![가-힣])(?:성평등가족부|여성가족부)/g], ['기획예산처', /(?<![가-힣])(?:기획예산처)/g], ['행정안전부', /(?<![가-힣])(?:행정안전부|행안부)/g], ['인구전략위원회', /(?<![가-힣])(?:인구전략위원회|저출산고령사회위원회|저출산위)/g],
+  ['교육감협의회', /(?<![가-힣])(?:교육감협의회)/g], ['육아정책연구소', /(?<![가-힣])(?:육아정책연구소)/g], ['한국보육진흥원', /(?<![가-힣])(?:보육진흥원)/g], ['어린이집총연합회', /(?<![가-힣])(?:어린이집총연합회|한어총)/g],
+  ['유치원총연합회', /(?<![가-힣])(?:유치원총연합회|한유총)/g], ['국공립유치원교원연합회', /(?<![가-힣])(?:국공립유치원교원연합회)/g], ['교총', /(?<![가-힣])(?:교원단체총연합회|교총)/g], ['전교조', /(?<![가-힣])(?:전국교직원노동조합|전교조)/g], ['교사노조', /(?<![가-힣])(?:교사노동조합|교사노조)/g]];
 
 let placeRe_ = null;
 function placeRules_() {
   if (placeRe_) return placeRe_;
   placeRe_ = Object.keys(SIDO).map(s => {
-    const own = SIDO[s].map(n => n === '경기' ? '경기(?=교육|도|지역| [가-힣]+[시군])' : n === '대전' || n === '광주' || n === '세종' ? n + '(?!대)' : n);
+    const own = SIDO[s].map(n => n === '경기' ? '경기(?=교육|도|지역| [가-힣]+[시군])' : n === '세종' ? n + '(?!대|청사|정부|로 )' : n === '대전' || n === '광주' ? n + '(?!대)' : n);
     const a = CITY[s][0].split(' ').filter(x => x), b = CITY[s][1].split(' ').filter(x => x).map(x => x + '(?:시|군|구|교육지원청|교육장)');
     return { s: s, sido: new RegExp('(^|[^가-힣])(' + own.join('|') + ')', 'g'), city: a.concat(b).length ? new RegExp('(^|[^가-힣])(' + a.concat(b).join('|') + ')', 'g') : null };
   });
@@ -349,7 +362,7 @@ function placeRules_() {
 function place_(title, text) {
   const count = (re, t) => { if (!re) return 0; re.lastIndex = 0; return (t.match(re) || []).length; };
   let best = '', top = 0;
-  const body = String(text || '').slice(0, 900);
+  const body = String(text || '').replace(/[\[(]?\s?(세종|서울)\s?=\s?[가-힣A-Z0-9\s]{2,14}[\])]?/g, ' ').slice(0, 900);          // (세종=연합뉴스) 같은 발신지는 빼고 봅니다
   placeRules_().forEach(p => {
     const v = count(p.sido, title) * 6 + count(p.city, title) * 5 + Math.min(4, count(p.sido, body)) * 1.2 + Math.min(4, count(p.city, body));
     if (v > top + 0.01) { top = v; best = p.s; }
@@ -421,6 +434,7 @@ function relevance_(kws, title, text) {
 // ── 언론사 이름 ──
 
 const PRESS = {
+  'enewstoday.co.kr': '이뉴스투데이', 'daily.hankooki.com': '데일리한국', 'weekly.hankooki.com': '주간한국', 'newsworker.co.kr': '뉴스워커', 'ccdn.co.kr': '충청매일', 'newstnt.com': '뉴스티앤티', 'weeklytoday.com': '위클리오늘', 'megaeconomy.co.kr': '메가경제', 'newsgn.com': '뉴스경남', 'cnbnews.com': 'CNB뉴스', 'tf.co.kr': '더팩트', 'dnews.co.kr': '대한경제', 'kmaeil.com': '경인매일', 'hansbiz.co.kr': '한스경제', 'metroseoul.co.kr': '메트로신문', 'ekn.kr': '에너지경제', 'gndomin.com': '경남도민신문', 'jeonmae.co.kr': '전국매일신문', 'chungnamilbo.co.kr': '충남일보', 'lecturernews.com': '한국강사신문', 'kgnews.co.kr': '경기신문', 'gnmaeil.com': '경남매일', 'bizwnews.com': '비즈월드', 'newsfreezone.co.kr': '뉴스프리존', 'newscj.com': '천지일보', 'lawissue.co.kr': '로이슈', 'industrynews.co.kr': '인더스트리뉴스', 'ziksir.com': '직썰', 'g-enews.com': '글로벌이코노믹', 'safetimes.co.kr': '세이프타임즈', 'greened.kr': '녹색경제신문', 'todaykorea.co.kr': '투데이코리아', 'hidomin.com': '경북도민일보', 'businesspost.co.kr': '비즈니스포스트', 'jndn.com': '전남매일', 'newstomato.com': '뉴스토마토', 'sjbnews.com': '새전북신문', 'mediaus.co.kr': '미디어스', 'sisafocus.co.kr': '시사포커스', 'news2day.co.kr': '뉴스투데이', 'sisajournal.com': '시사저널', 'n.news.naver.com': '네이버 뉴스',
   'yna.co.kr': '연합뉴스', 'newsis.com': '뉴시스', 'news1.kr': '뉴스1', 'chosun.com': '조선일보', 'joongang.co.kr': '중앙일보', 'donga.com': '동아일보', 'hani.co.kr': '한겨레', 'khan.co.kr': '경향신문',
   'hankookilbo.com': '한국일보', 'seoul.co.kr': '서울신문', 'segye.com': '세계일보', 'kmib.co.kr': '국민일보', 'munhwa.com': '문화일보', 'naeil.com': '내일신문', 'mk.co.kr': '매일경제', 'hankyung.com': '한국경제', 'sedaily.com': '서울경제',
   'mt.co.kr': '머니투데이', 'edaily.co.kr': '이데일리', 'fnnews.com': '파이낸셜뉴스', 'asiae.co.kr': '아시아경제', 'heraldcorp.com': '헤럴드경제', 'ajunews.com': '아주경제', 'etnews.com': '전자신문', 'newspim.com': '뉴스핌', 'etoday.co.kr': '이투데이',
@@ -429,7 +443,7 @@ const PRESS = {
   'hangyo.com': '한국교육신문', 'eduhope.net': '교육희망', 'edupress.kr': '에듀프레스', 'eduinnews.co.kr': '에듀인뉴스', 'educhang.co.kr': '교육언론창', 'veritas-a.com': '베리타스알파', 'unn.net': '한국대학신문', 'kyosu.net': '교수신문', 'edujin.co.kr': '에듀진', 'ibabynews.com': '베이비뉴스', 'kidd.co.kr': '키즈경제', 'welfarenews.net': '웰페어뉴스', 'ablenews.co.kr': '에이블뉴스', 'bokjitimes.com': '복지타임즈',
   'daejonilbo.com': '대전일보', 'cctoday.co.kr': '충청투데이', 'joongdo.co.kr': '중도일보', 'ccdailynews.com': '충청일보', 'cctimes.kr': '충청타임즈', 'ggilbo.com': '금강일보', 'dynews.co.kr': '동양일보', 'inews365.com': '충북일보', 'ccnnews.co.kr': '충청뉴스', 'goodmorningcc.com': '굿모닝충청', 'dtnews24.com': '디트뉴스24', 'jbnews.com': '중부매일', 'ccreview.co.kr': '충북인뉴스', 'cnnews.co.kr': '충남신문', 'daejeontoday.com': '대전투데이',
   'kyeongin.com': '경인일보', 'kyeonggi.com': '경기일보', 'joongboo.com': '중부일보', 'incheonilbo.com': '인천일보', 'kihoilbo.co.kr': '기호일보', 'kwnews.co.kr': '강원일보', 'kado.net': '강원도민일보', 'busan.com': '부산일보', 'kookje.co.kr': '국제신문', 'knnews.co.kr': '경남신문', 'idomin.com': '경남도민일보', 'gnnews.co.kr': '경남일보', 'iusm.co.kr': '울산매일', 'ksilbo.co.kr': '경상일보',
-  'imaeil.com': '매일신문', 'yeongnam.com': '영남일보', 'kbmaeil.com': '경북매일', 'kyongbuk.co.kr': '경북일보', 'idaegu.co.kr': '대구신문', 'idaegu.com': '대구일보', 'jjan.kr': '전북일보', 'domin.co.kr': '전북도민일보', 'jjn.co.kr': '전라일보', 'kwangju.co.kr': '광주일보', 'jnilbo.com': '전남일보', 'mdilbo.com': '무등일보', 'kjdaily.com': '광주매일신문', 'namdonews.com': '남도일보', 'jejunews.com': '제주일보', 'ihalla.com': '한라일보', 'jemin.com': '제민일보', 'jejusori.net': '제주의소리', 'headlinejeju.co.kr': '헤드라인제주',
+  'imaeil.com': '매일신문', 'yeongnam.com': '영남일보', 'kbmaeil.com': '경북매일', 'kyongbuk.co.kr': '경북일보', 'idaegu.co.kr': '대구신문', 'idaegu.com': '대구일보', 'jjan.kr': '전북일보', 'domin.co.kr': '전북도민일보', 'jjn.co.kr': '전북중앙', 'jeollailbo.com': '전라일보', 'kwangju.co.kr': '광주일보', 'jnilbo.com': '전남일보', 'mdilbo.com': '무등일보', 'kjdaily.com': '광주매일신문', 'namdonews.com': '남도일보', 'jejunews.com': '제주일보', 'ihalla.com': '한라일보', 'jemin.com': '제민일보', 'jejusori.net': '제주의소리', 'headlinejeju.co.kr': '헤드라인제주',
   'asiatoday.co.kr': '아시아투데이', 'shinailbo.co.kr': '신아일보', 'dailydgnews.com': '데일리대구경북뉴스', 'kbsn.kr': '한방통신사', 'dtoday.co.kr': '일간투데이', 'gukjenews.com': '국제뉴스', 'kmunews.co.kr': '한국미디어뉴스통신', 'webeconomy.co.kr': '웹이코노미', 'naewoeilbo.com': '내외일보', 'gnnnews.kr': 'GNN뉴스통신', 'sisamirae.com': '시사미래신문', 'edpl.co.kr': '교육플러스', 'newsjeju.net': '뉴스제주', 'ghtimes.kr': '광흥타임즈', 'pressna.com': '프레스뉴스', 'kbsm.net': '경북신문', 'newsgb.co.kr': '뉴스경북', 'eroun.net': '이로운넷', 'andongdaily.com': '안동데일리', 'koreasisailbo.com': '시사일보', 'koreatimenews.com': '코리아타임뉴스', 'hkilbo.kr': '한경일보', 'gecpo.org': '그린뉴스', 'skbnews.kr': '신경북뉴스', 'koreatopnews.net': '한국탑뉴스', 'gndnews1.com': '경남도민뉴스', 'm-i.kr': '매일일보', 'seoulcity.co.kr': '서울시티', 'newsworks.co.kr': '뉴스웍스'
 };
 
@@ -457,4 +471,4 @@ const ymd_ = d => part_(d).slice(0, 10);
 const stamp_ = d => part_(d).slice(0, 16).replace('T', ' ');
 const id_ = s => crypto.createHash('md5').update(String(s), 'utf8').digest('hex').slice(0, 16);
 
-module.exports = { decode_, text_, flat_, has_, split_, host_, query_, cleanUrl_, encodeUrl_, absUrl_, anchors_, dateIn_, iso_, robotsParse_, article_, lines_, cut_, parseKorea_, pageUrl_, parseBoard_, boardTitle_, rowAround_, parseRss_, summarize_, sentences_, short_, nounEnd_, stem_, around_, placeRules_, place_, sidoIn_, orgs_, groupKey_, similar_, relevance_, pressName_, allowed_, ymd_, stamp_, id_ };
+module.exports = { plain_, postDate_, decode_, text_, flat_, has_, split_, host_, query_, cleanUrl_, encodeUrl_, absUrl_, anchors_, dateIn_, iso_, robotsParse_, article_, lines_, cut_, parseKorea_, pageUrl_, parseBoard_, boardTitle_, rowAround_, parseRss_, summarize_, sentences_, short_, nounEnd_, stem_, around_, placeRules_, place_, sidoIn_, orgs_, groupKey_, similar_, relevance_, pressName_, allowed_, ymd_, stamp_, id_ };
