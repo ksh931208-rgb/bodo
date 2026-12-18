@@ -104,3 +104,12 @@ test('끊긴 연결은 다시 시도하고, 확인용 페이지를 거치는 누
   const data = empty(); await collect({ config: cfg({ sources: [{ name: '대구교육청', region: '대구', kind: 'ntt', url: 'https://d.example/a/selectNttList.do?mi=1', use: true }] }), data, env: {}, now: NOW, wait, fetch: f });
   assert.ok(data.state.sources['대구교육청'].ok, data.state.sources['대구교육청'].why); assert.equal(data.articles[0].title, '유보통합 추진 안내 자료');
 });
+
+test('화면에 올리기 전에 요약을 다듬는다', () => {
+  const { lead } = require('../src/build.js');
+  assert.equal(lead('[충청타임즈] 도교육청이 연수를 운영함'), '도교육청이 연수를 운영함');
+  assert.equal(lead('민주신문=조경환 기자｜서울시가 시설을 엶'), '서울시가 시설을 엶');
+  assert.equal(lead('유보통합 정책 추진 사항 공유 및 현장 의견 수렴 - 대구시교육청 은 200 여 명을 대상으로 ‘ 자문단 ’ 을 엶'), '대구시교육청은 200여 명을 대상으로 ‘자문단’을 엶');
+  assert.equal(lead('사진/부산광역시교육청 부산광역시교육청은 연수를 엶'), '부산광역시교육청은 연수를 엶');
+  assert.equal(lead('2026년 유보통합 추진 계획을 발표함'), '2026년 유보통합 추진 계획을 발표함');
+});
