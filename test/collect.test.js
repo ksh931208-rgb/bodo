@@ -92,3 +92,15 @@ test('쿠키를 주고 되돌려 보내는 누리집도 읽는다', async () => 
   const data = empty(); await collect({ config: cfg({ sources: [{ name: '대구교육청', region: '대구', kind: 'ntt', url: 'https://d.example/a/selectNttList.do?mi=1', use: true }] }), data, env: {}, now: NOW, wait, fetch: f });
   assert.ok(data.state.sources['대구교육청'].ok); assert.equal(data.articles.length, 1);
 });
+
+test('끊긴 연결은 다시 시도하고, 확인용 페이지를 거치는 누리집도 읽는다', async () => {
+  let n = 0, sso = false;
+  const f = async url => {
+    if (/robots/.test(url)) return new Response('', { status: 404 });
+    if (/sso/.test(url)) { sso = true; return new Response('확인'); }
+    if (n++ < 2) throw new TypeError('reset');
+    return new Response(sso ? '<tr><td><a class="nttInfoBtn" data-id="3">유보통합 추진 안내 자료 2026.12.17</a></td><td>2026.12.17</td></tr>' : '<script>location.href="/sso/index.jsp";</script>');
+  };
+  const data = empty(); await collect({ config: cfg({ sources: [{ name: '대구교육청', region: '대구', kind: 'ntt', url: 'https://d.example/a/selectNttList.do?mi=1', use: true }] }), data, env: {}, now: NOW, wait, fetch: f });
+  assert.ok(data.state.sources['대구교육청'].ok, data.state.sources['대구교육청'].why); assert.equal(data.articles[0].title, '유보통합 추진 안내 자료');
+});

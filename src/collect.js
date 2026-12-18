@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path');
 const T = require('./text.js');
 const ROOT = path.join(__dirname, '..');
 const DAY = 864e5;
-const VERSION = 3;                     // 자료 모양이 크게 바뀌어 처음부터 다시 모아야 할 때만 올립니다
+const VERSION = 4;                     // 자료 모양이 크게 바뀌어 처음부터 다시 모아야 할 때만 올립니다
 const NOT_REACHED = '접속하지 못했습니다. 해외에서 오는 접속을 막았거나 잠시 응답이 없는 상태입니다';
 const BLOCKED = '누리집 규칙(robots.txt)이 자동 수집을 막고 있습니다';
 
@@ -43,7 +43,7 @@ function writeData(dir, data) {
 // ── 웹 페이지 읽기 ──
 
 function reader(fetchFn, agent, wait) {
-  const robots = {}, dead = {};
+  const robots = {}, dead = {}, seenHost = {};
   const jar = {};
   /** 주소를 읽습니다. 처음 들어갈 때 쿠키를 주고 되돌려 보내는 누리집이 있어, 브라우저처럼 쿠키를 들고 따라갑니다. */
   const get = async (url, opt) => {
@@ -61,9 +61,11 @@ function reader(fetchFn, agent, wait) {
     const cs = (/charset=["']?([\w-]+)/i.exec(res.headers.get('content-type') || '') || /<meta[^>]+charset=["']?([\w-]+)/i.exec(buf.slice(0, 3000).toString('latin1')) || [])[1] || 'utf-8';
     return { code: res.status, text: /euc-kr|ks_c|949/i.test(cs) ? new TextDecoder('euc-kr').decode(buf) : buf.toString('utf8') };
   };
+  /** 국내 기관 누리집은 해외에서 가끔 연결이 끊겨, 쉬었다가 두 번 더 시도합니다. */
+  const tryGet = async url => { for (let n = 0; ; n++) { try { return await get(url); } catch (e) { if (n >= 2) throw e; await wait(4000 * (n + 1)); } } };
   const rulesOf = root => robots[root] = robots[root] || (async () => {
     try {
-      const r = await get(root + '/robots.txt');
+      const r = await tryGet(root + '/robots.txt');
       if (r.code >= 500) return { why: '누리집 규칙(robots.txt)을 읽지 못해 건너뛰었습니다 (' + r.code + ')' };
       return { list: r.code === 200 && !/<html|<!doctype/i.test(r.text.slice(0, 500)) ? T.robotsParse_(r.text) : [] };
     } catch (e) { return { why: NOT_REACHED }; }
@@ -78,7 +80,14 @@ function reader(fetchFn, agent, wait) {
       if (!T.allowed_(r.list, m[2] || '/')) return { ok: false, why: BLOCKED };
     }
     try {
-      const r = await get(url);
+      const first = !seenHost[m[1]]; seenHost[m[1]] = 1;
+      let r = first ? await tryGet(url) : await get(url);
+      // 처음 온 방문자를 확인용 페이지로 한 번 보냈다가 되돌리는 누리집: 브라우저처럼 따라간 뒤 다시 읽습니다
+      for (let hop = 0, to = url; hop < 3 && r.code === 200 && r.text.length < 900; hop++) {
+        const go = /location(?:\.href)?\s*=\s*["']([^"']+)["']|location\.replace\(\s*["']([^"']+)["']/.exec(r.text); if (!go) break;
+        to = new URL(go[1] || go[2], to).href; if (T.host_(to) !== T.host_(url)) break;
+        await get(to); r = await get(url);
+      }
       return r.code === 200 ? { ok: true, html: r.text } : { ok: false, why: '누리집이 오류를 돌려주었습니다 (' + r.code + ')' };
     } catch (e) { dead[m[1]] = NOT_REACHED; return { ok: false, why: NOT_REACHED }; }
   };

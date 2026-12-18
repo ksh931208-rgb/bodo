@@ -176,7 +176,7 @@ function boardTitle_(a) {
   let t = text_(m ? m[3] : inner);
   const attr = text_(a.attr.title || '').replace(/\s*(새\s?창|자세히 보기|상세보기|바로가기|페이지 이동).*$/, '');
   if (attr.length >= 8 && (t.length > 120 || t.length < 5)) t = attr;
-  return t.replace(/^\[?(새\s?글|NEW|N)\]?\s+/i, '').replace(/^\[[가-힣·]{1,14}(과|관|실|원|청|단|국|센터)\]\s*/, '').replace(/\s+(새\s?글|NEW|N)$/i, '').slice(0, 160).trim();
+  return t.replace(/\s+20\d{2}[.\-]\d{1,2}[.\-]\d{1,2}\.?$/, '').replace(/^\[?(새\s?글|NEW|N)\]?\s+/i, '').replace(/^\[[가-힣·]{1,14}(과|관|실|원|청|단|국|센터)\]\s*/, '').replace(/\s+(새\s?글|NEW|N)$/i, '').slice(0, 160).trim();
 }
 
 /** 게시일을 찾습니다. 제목에 적힌 날짜(1월 1일자 인사 등)를 먼저 집지 않도록 링크 밖을 먼저 봅니다. */
@@ -234,6 +234,7 @@ function summarize_(title, text, kws, broken) {
 
 function sentences_(text, broken) {
   const t = String(text).replace(/\(\s*https?:[^)]*\)/g, '').replace(/https?:\/\/[^\s)]+/g, ' ').replace(/(^|\n)\s*(\/\S{2,12}\s|\S{2,12}=[가-힣]{2,4}\s?기자\s?[>\])]\s*)/g, '$1').replace(/\s[-–](?=[가-힣])|\s(?=[□▢■○◦❍▣]\s?[가-힣‘“「])/g, '\n').replace(/\([^()]{0,14}=[^()]{0,14}\)\s*[가-힣]{2,4}\s*기자\s*=?/g, ' ').replace(/\[[^\[\]]{1,20}=[^\[\]]{1,30}\]/g, ' ').replace(/[가-힣]{2,4}\s기자\s*=/g, ' ');
+  const tidy = x => broken ? x.replace(/([가-힣](?:청|부|원|회|관)) (은|는|이|가|을|를|과|와|의|에서)(?=\s)/g, '$1$2').replace(/(\d) (년|월|일|명|층|건|시|곳|개)(?=[\s,~.에의은는이가을를부까여])/g, '$1$2').replace(/ · /g, '·') : x;
   const out = [], bullet = /^[\s]*[◇◆■□▢▣○●❍△▲▶▷ㅇ※*◦▪•\-–]/, joined = [];
   t.split('\n').map(x => x.trim()).filter(x => x).forEach(line => {          // 줄바꿈으로 끊긴 문장을 잇습니다
     const prev = broken ? joined[joined.length - 1] : '';                  // 기관 누리집의 한글 문서만 한 문장이 여러 줄로 끊깁니다
@@ -246,7 +247,7 @@ function sentences_(text, broken) {
       s = s.replace(/^[\s|◇◆■□▢▣○●❍△▲▶▷◦▪•\-–·ㅇ※*①-⑳]+/, '').replace(/^[)\]』」][은는이가을를의]?\s+/, '').replace(/\s+/g, ' ').trim();
       if (s.length < 12 || /^(\.\.\.|…)/.test(s) && s.length < 30) return;
       if (!/다[.”"’']*$/.test(s)) { if (!/(\.\.\.|…)$/.test(s) && s.length < 40) return; }
-      out.push(s.replace(/^(\.\.\.|…)\s*/, ''));
+      out.push(tidy(s.replace(/^(\.\.\.|…)\s*/, '')));
     });
   });
   const full = out.filter(s => /다[.”"’']*$/.test(s));
