@@ -1,0 +1,74 @@
+// 올릴 때마다 도는 빠른 시험. 가짜 누리집 응답으로 수집 전 과정을 확인합니다.
+'use strict';
+const test = require('node:test'), assert = require('node:assert'), path = require('path');
+const T = require('../src/text.js'), { collect, readConfig, needed } = require('../src/collect.js'), { payload } = require('../src/build.js');
+const NOW = new Date('2026-12-18T09:30:00+09:00');
+const cfg = over => Object.assign({ keywords: [{ name: '유보통합', terms: ['유보통합'], minus: ['채용'] }], overrides: {},
+  settings: { title: '시험', own: { name: '충남교육청', region: '충남', words: ['충남교육청'] }, firstDays: 90, keepDays: 365, readMax: 50, press: {} },
+  sources: [
+    { name: '중앙부처', region: '전국', kind: 'korea', url: 'https://www.korea.kr/briefing/pressReleaseList.do', use: true },
+    { name: '경기교육청', region: '경기', kind: 'ntt', url: 'https://g.example/goe/na/ntt/selectNttList.do?bbsId=1&mi=2', use: true },
+    { name: '서울교육청', region: '서울', kind: 'link:/news/view.do:bbsSn', url: 'https://s.example/news/list.do?step1=3', use: true },
+    { name: '전남광주교육청', region: '전남광주', kind: 'rss', url: 'https://j.example/rss/S1N1.xml', use: true },
+    { name: '충남교육청', region: '충남', kind: 'link:/news/view.do:bbs_seq', url: 'https://c.example/news/list.do?a=1', use: true },
+    { name: '먼 곳', region: '강원', kind: 'ntt', url: 'https://far.example/x/selectNttList.do?mi=1', use: true }] }, over);
+const art = (t, b) => '<html><meta property="og:title" content="' + t + '"><div class="bbsV_cont">' + b + '</div></html>';
+const long = '경기교육청은 17일 남부청사에서 유보통합 담당자 80여 명이 참석한 가운데 성과 공유회를 개최했다. 공유회에서는 시범기관 12곳의 운영 사례를 발표했다. 도교육청은 내년 3월까지 시범기관을 20곳으로 늘릴 계획이다. 참석자들은 현장의 어려움을 나눴다.';
+const item = (title, url, at, d) => ({ title, originallink: url, link: url, description: d, pubDate: new Date(at + '+09:00').toUTCString() });
+const NEWS = [item('충남교육청, <b>유보통합</b> 지역협의체 성과 공유', 'https://www.ibabynews.com/a?idxno=1&utm_source=x', '2026-12-17T10:00:00', '충남교육청은 16일 <b>유보통합</b> 업무 담당자 70여 명이 참석한 가운데 성과 나눔자리를 개최했다.'),
+  item('충남교육청 유보통합 지역협의체 성과 공유회 개최', 'https://www.newsis.com/view/2', '2026-12-17T11:00:00', '충남교육청은 유보통합 성과 나눔자리를 열었다.'),
+  item('유보통합 기간제 채용 공고', 'https://www.yna.co.kr/3', '2026-12-17T12:00:00', '유보통합 채용'), item('상관없는 기사', 'https://www.yna.co.kr/4', '2026-12-16T12:00:00', '다른 내용'),
+  item('오래된 유보통합 기사', 'https://www.yna.co.kr/5', '2026-08-01T12:00:00', '유보통합')];
+function site(log, o = {}) {
+  return async (url, opt) => {
+    log.push(url); const u = new URL(url), r = (b, code = 200, type = 'text/html; charset=utf-8') => new Response(b, { status: code, headers: { 'content-type': type } });
+    if (u.host === 'far.example') throw new TypeError('fetch failed');
+    if (u.pathname === '/robots.txt') return r(u.host === 'c.example' ? 'User-agent: Yeti\nAllow: /\n\nUser-agent: *\nDisallow: /' : u.host === 'www.newsis.com' ? 'User-agent: *\nDisallow: /view/' : 'User-agent: *\nDisallow: /search');
+    if (u.host === 'openapi.naver.com') return opt.headers['X-Naver-Client-Id'] === 'ID' ? r(JSON.stringify({ items: u.searchParams.get('start') === '1' ? (o.news || NEWS) : [] }), 200, 'application/json') : r('{}', 401);
+    if (u.host === 'www.korea.kr') return r('<ul><li><a href="/briefing/pressReleaseView.do?newsId=156785298&amp;pageIndex=1"><strong><span class="k">유보통합</span>포털 신청 더 편리해진다</strong><span>유보통합포털을 고쳤다.</span><span><span>2026-12-15</span><span>교육부</span></span></a></li><li><a href="/briefing/pressReleaseView.do?newsId=9"><strong>흙 속 보물</strong><span>어린이 체험</span><span><span>2026-12-01</span><span>농촌진흥청</span></span></a></li></ul>');
+    if (u.host === 'g.example') return /List/.test(url) ? r('<table>' + (u.searchParams.get('currPage') ? '' : '<tr><td><a href="#n" class="nttInfoBtn" data-id="77">경기교육청, 성과 공유회 개최 <span class="new">N</span></a></td><td>2026.12.17</td></tr><tr><td><a class="nttInfoBtn" data-id="78" href="#">[교육과정과] 겨울방학 안내 자료</a></td><td>2026.12.16</td></tr>') + '</table>') : r(u.searchParams.get('nttSn') === '77' ? art('경기교육청, 성과 공유회 개최', long) : art('겨울방학', '겨울방학을 안내했다.'.repeat(20)));
+    if (u.host === 's.example') return /list/.test(url) ? r(new Uint8Array([...Buffer.from('<meta charset="utf-8"><ul><li><a href="/news/view.do?bbsSn=5&amp;step1=3"><strong class="tit">서울교육청 유보통합 자료 배포</strong></a> 2026-12-14</li></ul>')])) : r('없음', 404);
+    if (u.host === 'j.example') return /rss/.test(url) ? r('<rss><item><title><![CDATA[전남광주교육청, 유보통합 설명회]]></title><link>https://j.example/a?idxno=1</link><description>설명회를 열었다.</description><pubDate>2026-12-13 10:00:00</pubDate></item></rss>') : r(art('x', '짧음'));
+    if (u.host === 'www.ibabynews.com') return r('<div id="article-view-content-div"><p>충남교육청은 16일 충남교육청국제교육원에서 유보통합 업무 담당자 70여 명이 참석한 가운데 성과 나눔자리를 개최했다.</p><p>교육청과 지자체 간 협업 사례를 공유하고 2027년 추진 방향을 안내했다.</p><p>참석자들은 갈등관리 방안을 함께 모색했으며 지역자원 지도도 나눠 받았다.</p><p>저작권자 무단전재 금지</p></div>');
+    return r('', 404);
+  };
+}
+const empty = () => ({ articles: [], state: { naver: {}, korea: {}, boardTerms: [], seen: {}, sources: {}, log: [], last: '' } });
+const env = { NAVER_ID: 'ID', NAVER_SECRET: 'S' }, wait = async () => {};
+
+test('수집: 넣기, 거르기, 묶기, 요약, 상태', async () => {
+  const data = empty(), log = [], r = await collect({ config: cfg(), data, env, now: NOW, wait, fetch: site(log) });
+  const t = data.articles.map(a => a.title);
+  assert.deepEqual(r.added, { news: 2, official: 4, ai: 0 });
+  assert.ok(!t.some(x => /채용|상관없는|오래된|흙 속|겨울방학/.test(x)), t.join(' / '));
+  const a = data.articles.find(x => x.press === '베이비뉴스'), b = data.articles.find(x => x.press === '뉴시스');
+  assert.equal(a.group, b.group); assert.equal(a.url, 'https://www.ibabynews.com/a?idxno=1'); assert.equal(a.region, '충남'); assert.match(a.a, /개최함$/); assert.match(a.b, /안내함$/);
+  const g = data.articles.find(x => x.press === '경기교육청'); assert.equal(g.rel['유보통합'], 1); assert.equal(g.title, '경기교육청, 성과 공유회 개최'); assert.match(g.a, /개최함$/);
+  const s = data.state.sources; assert.ok(s['네이버 뉴스'].ok && s['중앙부처'].ok && s['서울교육청'].ok); assert.match(s['충남교육청'].why, /robots/); assert.match(s['먼 곳'].why, /접속하지 못/);
+  assert.ok(!log.some(u => /c\.example\/news/.test(u)), '막힌 게시판을 읽으면 안 됨'); assert.ok(!log.some(u => /newsis\.com\/view/.test(u)), '막힌 기사를 읽으면 안 됨');
+  assert.ok(!JSON.stringify(data).includes('저작권자') && !('desc' in data.articles[0]), '원문과 설명문은 저장하지 않음');
+  const before = JSON.stringify(data.articles.map(x => x.id));
+  const again = await collect({ config: cfg(), data, env, now: new Date(+NOW + 36e5), wait, fetch: site([]) });
+  assert.deepEqual([again.added.news, again.added.official], [0, 0]); assert.equal(JSON.stringify(data.articles.map(x => x.id)), before);
+});
+
+test('키가 없거나 틀리면 알리고 나머지는 모은다', async () => {
+  for (const e of [{}, { NAVER_ID: 'X', NAVER_SECRET: 'Y' }]) { const data = empty(), r = await collect({ config: cfg(), data, env: e, now: NOW, wait, fetch: site([]) }); assert.equal(r.added.news, 0); assert.equal(r.added.official, 4); assert.equal(r.notes.length, 1); assert.equal(data.state.sources['네이버 뉴스'].ok, false); assert.equal(needed('push', cfg(), data), true); }
+});
+
+test('화면 자료: 숨김과 중요도 고침, 키워드 순서', async () => {
+  const data = empty(); await collect({ config: cfg(), data, env, now: NOW, wait, fetch: site([]) });
+  const [x, y] = data.articles, p = payload(cfg({ overrides: { [x.id]: '숨김', [y.id]: '상' } }), data, NOW, 'b1');
+  assert.equal(p.rows.length, data.articles.length - 1); assert.equal(p.rows.find(r => r[0] === y.id)[12], '상'); assert.equal(p.updated, '2026-12-18 09:30'); assert.equal(p.sources[0].name, '네이버 뉴스');
+  assert.equal(needed('push', cfg(), data), false); assert.equal(needed('schedule', cfg(), data), true); assert.equal(needed('push', cfg({ keywords: [{ name: '늘봄', terms: ['늘봄'], minus: [] }] }), data), true);
+});
+
+test('설정 파일을 읽을 수 있다', () => {
+  const c = readConfig(path.join(__dirname, '..', 'config')); assert.ok(c.keywords.length >= 1); assert.ok(c.sources.length >= 10); assert.ok(c.settings.title);
+  c.sources.forEach(s => assert.match(s.url, /^https:\/\//));
+});
+
+test('명사형 끝맺음', () => {
+  const t = { '개최했다': '개최함', '열렸다': '열림', '올랐다': '오름', '받았다': '받음', '만들었다': '만듦', '모았다': '모음', '확대할 계획이라고 밝혔다': '확대할 계획', '회의를 개최한다고 18일 밝혔다': '회의를 개최함' };
+  for (const k in t) assert.equal(T.nounEnd_(k + '.'), t[k]);
+});

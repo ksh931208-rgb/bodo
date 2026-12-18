@@ -1,0 +1,1 @@
+{ "name": "bodo", "version": "1.0.0", "private": true, "description": "키워드별 보도 대시보드", "scripts": { "test": "node --test", "collect": "node src/collect.js", "build": "node src/build.js" }, "engines": { "node": ">=22" } }

@@ -1,0 +1,73 @@
+name: 수집과 배포
+
+on:
+  push:
+    branches: [main]          # 코드를 고쳐 올리면 바로 배포합니다
+  schedule:                   # 세계 표준시 기준. 한국 시간 오전 6:53, 오후 12:53
+    - cron: '53 21 * * *'
+    - cron: '53 3 * * *'
+  workflow_dispatch:          # Actions 탭의 [Run workflow] 단추
+
+permissions:
+  contents: write             # 모은 자료를 data 가지에 저장
+  pages: write
+  id-token: write
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: 시험
+        if: github.event_name == 'push'
+        run: node --test
+
+      - name: 쌓아 둔 자료 가져오기
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git fetch --depth 1 origin data 2>/dev/null; then
+            git worktree add -B data data FETCH_HEAD
+          else
+            git worktree add --detach data
+            git -C data checkout --orphan data
+            git -C data rm -rfq .
+          fi
+
+      - name: 수집
+        env:
+          NAVER_ID: ${{ secrets.NAVER_ID }}
+          NAVER_SECRET: ${{ secrets.NAVER_SECRET }}
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+        run: node src/collect.js
+
+      - name: 자료 저장
+        run: |
+          cd data
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -qm "자료 $(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M')"
+            git push -q origin HEAD:data
+          fi
+
+      - name: 화면 만들기
+        run: node src/build.js
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+      - id: deploy
+        uses: actions/deploy-pages@v5
