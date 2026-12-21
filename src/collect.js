@@ -1,4 +1,4 @@
-// 보도를 모아 data/ 폴더에 쌓습니다. GitHub Actions가 매일 두 번, 그리고 키워드가 바뀔 때 돌립니다.
+// 보도를 모아 data/ 폴더에 쌓습니다. GitHub Actions가 30분마다, 그리고 코드나 키워드가 바뀔 때 돌립니다.
 'use strict';
 const fs = require('fs'), path = require('path');
 const T = require('./text.js');

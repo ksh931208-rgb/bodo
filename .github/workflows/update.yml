@@ -3,9 +3,8 @@ name: 수집과 배포
 on:
   push:
     branches: [main]          # 코드를 고쳐 올리면 바로 배포합니다
-  schedule:                   # 세계 표준시 기준. 한국 시간 오전 6:53, 오후 12:53
-    - cron: '53 21 * * *'
-    - cron: '53 3 * * *'
+  schedule:                   # 30분마다(매시 11분, 41분). GitHub가 붐비는 정각은 피했습니다
+    - cron: '11,41 * * * *'
   workflow_dispatch:          # Actions 탭의 [Run workflow] 단추
 
 permissions:
