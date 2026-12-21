@@ -18,3 +18,7 @@
 
 ## 비밀값 (Settings > Secrets and variables > Actions)
 `NAVER_ID`, `NAVER_SECRET`, 선택으로 `GEMINI_KEY`(AI 요약)
+
+## 지역 지도
+- 시도 경계는 [Natural Earth](https://www.naturalearthdata.com/) 1:10m 자료(공공 자료, 출처 표시 없이 쓸 수 있음)로 그렸습니다. 독도는 자료에 없어 실제 좌표에 점으로 넣었습니다.
+- `site/korea-map.js`는 `tools/make_map.py`가 만든 파일입니다. 이름표 자리를 바꾸려면 그 파일 위쪽의 `INSIDE`, `OUTSIDE` 값을 고치고 다시 만드세요(방법은 파일 첫머리에 있습니다).

@@ -12,7 +12,7 @@
   --ground:light-dark(#f1f2f5,#101217);--panel:light-dark(#ffffff,#1a1d24);--well:light-dark(#f1f2f5,#252934);
   --ink:light-dark(#16181d,#eceef3);--soft:light-dark(#5b6170,#a3a9b8);--line:light-dark(#e4e6ec,#2c313c);
   --band:light-dark(#17379a,#14235a);--band2:light-dark(#2348b8,#1d3076);--press:light-dark(#2f62d9,#5b8bf0);--org:light-dark(#f47230,#e76624);
-  --tile:light-dark(#2f62d9,#3d6bd0);--mark:light-dark(#ffe566,#6b5a00);--link:light-dark(#1f4fc4,#8fb0ff);--b-press:#a9c2ff;--b-org:#ffb07a}
+  --tile:light-dark(#2f62d9,#3d6bd0);--land:light-dark(#e3e6ed,#2d323e);--mark:light-dark(#ffe566,#6b5a00);--link:light-dark(#1f4fc4,#8fb0ff);--b-press:#a9c2ff;--b-org:#ffb07a}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--ground);color:var(--ink);font:400 16px/1.6 "Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere;overflow-x:clip;-webkit-font-smoothing:antialiased}
@@ -114,11 +114,20 @@ mark{background:linear-gradient(transparent 55%,var(--mark) 55%,var(--mark) 94%,
 .same{color:var(--link);font-weight:600;font-size:14px;min-height:24px}.same:hover{text-decoration:underline;text-underline-offset:3px}
 .more{margin-top:10px;padding:12px 16px;background:var(--well);border-radius:10px;display:grid;gap:7px;font-size:15px}
 .more li{display:flex;flex-wrap:wrap;gap:0 12px}.more a{flex:1 1 260px}.more span{color:var(--soft);font-size:14px}
-.map{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:16px}
-.map button{--c:color-mix(in oklab,var(--tile) var(--p),var(--well));min-height:58px;border-radius:10px;background:var(--c);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.25;font-size:14px;text-align:center}
-.map button b{font-size:19px;font-weight:800;letter-spacing:-.02em}.map button.hi{color:#fff}.map button.zero{color:var(--soft)}.map button.zero b{font-weight:500}
-.map button:hover{filter:brightness(1.06)}.map button[aria-pressed=true]{box-shadow:0 0 0 2px var(--panel),0 0 0 5px var(--org)}.map.sel button[aria-pressed=false]{opacity:.6}
-.map .own{box-shadow:inset 0 0 0 3px var(--ink)}
+.kmap svg{display:block;width:100%;height:auto;max-height:520px;margin:10px auto 0;overflow:visible;-webkit-tap-highlight-color:transparent}
+.rg{fill:color-mix(in oklab,var(--tile) var(--p),var(--land));stroke:var(--panel);stroke-width:1;stroke-linejoin:round;cursor:pointer;transition:opacity .15s}
+.rg:focus{outline:none}.kmap.sel .rg:not(.on){opacity:.38}
+.ring{fill:none;stroke-linejoin:round;pointer-events:none}.ring.own{stroke:var(--ink);stroke-width:1.6}.ring.sel{stroke:var(--org);stroke-width:3}.ring.hl{stroke:var(--ink);stroke-width:1.6}
+.lab{font-size:11.5px;fill:var(--ink);pointer-events:none;text-anchor:middle;paint-order:stroke;stroke:color-mix(in oklab,var(--tile) var(--p),var(--land));stroke-width:3px;stroke-linejoin:round}.lab .ct{font-size:15px;font-weight:800}.lab.hi{fill:#fff}.lab.zero .ct{font-weight:500;fill:var(--soft)}
+.call{cursor:pointer}.call text{font-size:12.5px;fill:var(--ink)}.call .ct{font-size:14px;font-weight:800}.call.zero .ct{font-weight:500;fill:var(--soft)}.call line{stroke:var(--soft);stroke-width:1}.call circle{fill:var(--ink)}
+.kmap.sel .lab:not(.on){fill:var(--soft);stroke:none}.kmap.sel .call:not(.on){opacity:.5}.kmap.sel .ring.own{opacity:.35}
+.call .hit{fill:transparent;stroke:none}
+.inset{fill:none;stroke:var(--line);stroke-width:1}.inset-t{font-size:9.5px;fill:var(--soft);text-anchor:middle}
+.mapfoot{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;margin-top:12px}
+.nation{min-height:40px;padding:0 14px;border-radius:10px;background:var(--well);font-size:15px}.nation b{font-weight:800;margin-left:4px}.nation:hover{color:var(--link)}.nation[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--org);font-weight:700}
+.kmap .inset-t{font-size:10px}
+@media(max-width:600px){.lab{font-size:13px}.lab .ct{font-size:16.5px}.call text{font-size:14px}.call .ct{font-size:15.5px}.kmap .inset-t{font-size:11px}}
+.scale{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft)}.scale i{width:84px;height:8px;border-radius:4px;background:linear-gradient(90deg,color-mix(in oklab,var(--tile) 16%,var(--land)),var(--tile))}
 .note{margin-top:12px;font-size:14px;color:var(--soft)}
 .hbar{margin-top:14px}.hbar button{display:grid;grid-template-columns:112px minmax(0,1fr);gap:12px;align-items:center;width:100%;min-height:36px;padding-inline:8px;margin-inline:-8px;width:calc(100% + 16px);border-radius:8px;font-size:15px}
 .hbar button:hover,.hbar button[aria-pressed=true]{background:var(--well)}.hbar button[aria-pressed=true]{font-weight:700}
@@ -142,7 +151,7 @@ mark{background:linear-gradient(transparent 55%,var(--mark) 55%,var(--mark) 94%,
       <ol class="key lead" id="key"></ol>
     </section>
     <div class="side">
-      <section class="panel" aria-labelledby="h-map"><div class="sec"><h2 id="h-map">지역별 보도</h2></div><div class="map num" id="map"></div><p class="note" id="mapNote"></p></section>
+      <section class="panel" aria-labelledby="h-map"><div class="sec"><h2 id="h-map">지역별 보도</h2></div><div class="kmap num" id="map"></div><p class="note" id="mapNote"></p></section>
       <section class="panel" aria-labelledby="h-org"><div class="sec"><h2 id="h-org">많이 나온 기관</h2></div><ul class="hbar num" id="hbar"></ul></section>
     </div>
   </div>
@@ -189,6 +198,7 @@ footer{background:var(--panel);padding-block:26px 44px;font-size:15px;color:var(
 </style>
 <div class="state" id="state" role="status"><h2>보도를 불러오는 중입니다</h2><p>몇 초 걸립니다</p></div>
 
+<script src="korea-map.js?v=1"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -442,15 +452,42 @@ function trend() {
 }
 
 // ── 지역 지도와 기관 ──
-const TILES = [['인천'], ['서울'], ['경기'], ['강원'], ['충남'], ['세종'], ['충북'], ['경북'], ['전북'], ['대전'], ['대구'], ['울산'], ['전남광주', 2], ['경남'], ['부산'], ['제주'], ['전국', 3]];
 function where() {
   const c = tally(V.term.filter(r => V.pass(r, 'region')).filter(V.inSpan), r => [r[R.region]]), max = Math.max(1, ...Object.values(c));
-  $('map').className = 'map num' + (S.region ? ' sel' : '');
-  $('map').replaceChildren(...TILES.map(([n, span]) => {
-    const v = c[n] || 0, p = v ? Math.round(10 + 90 * Math.pow(v / max, .75)) : 0;
-    return el('button', { class: (v ? p > 84 ? 'hi' : '' : 'zero') + (n === D.own.region && S.region !== n ? ' own' : ''), style: '--p:' + p + '%' + (span ? ';grid-column:span ' + span : ''), 'aria-pressed': String(S.region === n), 'aria-label': n + ' ' + v + '건', on: { click() { set({ region: S.region === n ? '' : n }); } } }, n === '전국' ? '전국 공통' : n, el('b', {}, comma(v)));
-  }));
-  $('mapNote').textContent = S.region ? '한 번 더 누르면 모든 지역이 나옵니다.' : '누르면 그 지역 보도만 나옵니다. 테두리가 있는 곳이 ' + D.own.region + '입니다.';
+  const pick = n => set({ region: S.region === n ? '' : n }), sel = S.region;
+  const svg = sv('svg', { viewBox: KOREA.box.join(' '), role: 'group', 'aria-label': '지역별 보도 지도' });
+  const land = sv('g', {}), marks = sv('g', {}), rings = sv('g', { 'aria-hidden': 'true' }), hl = sv('path', { class: 'ring hl', d: '' });
+  REGIONS.filter(n => KOREA.regions[n]).forEach(n => {
+    const r = KOREA.regions[n], v = c[n] || 0, p = v ? Math.round(16 + 84 * Math.pow(v / max, .75)) : 0, on = sel === n, k = (v ? '' : ' zero') + (on ? ' on' : '');
+    const d = r.d + (r.islands ? r.islands.d : ''), lit = () => hl.setAttribute('d', d), off = () => hl.setAttribute('d', ''), go = () => pick(n);
+    const hook = (e, focus) => { e.addEventListener('click', go); e.addEventListener('pointerenter', lit); e.addEventListener('pointerleave', off);
+      if (focus) { e.addEventListener('focus', lit); e.addEventListener('blur', off); e.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); } }); } return e; };
+    const fill = { class: 'rg' + k, style: '--p:' + p + '%' };
+    land.append(hook(sv('path', Object.assign({ d: r.d, role: 'button', tabindex: '0', 'aria-label': n + ' ' + v + '건', 'aria-pressed': String(on) }, fill)), true));
+    if (r.islands) {                                                        // 울릉도·독도 상자
+      const b = r.islands.box;
+      marks.append(sv('rect', { class: 'inset', x: b[0], y: b[1], width: b[2] - b[0], height: b[3] - b[1], rx: 6 }), sv('text', { class: 'inset-t', x: b[0] + 20, y: b[3] - 6 }, '울릉도'), sv('text', { class: 'inset-t', x: r.islands.dokdo[0], y: b[3] - 6 }, '독도'));
+      land.append(hook(sv('path', Object.assign({ d: r.islands.d, 'aria-hidden': 'true' }, fill))), hook(sv('circle', Object.assign({ cx: r.islands.dokdo[0], cy: r.islands.dokdo[1], r: 2.2, 'aria-hidden': 'true' }, fill))));
+    }
+    if (r.label) {
+      const [x, y] = r.label, t = sv('text', { class: 'lab' + k + (p > 84 ? ' hi' : ''), style: '--p:' + p + '%', x, y: y - 4, 'aria-hidden': 'true' });
+      t.append(sv('tspan', { x }, n), sv('tspan', { class: 'ct', x, dy: 16 }, comma(v))); marks.append(t);
+    } else {
+      const [side, y, ax, ay] = r.call, L = side === 'L', x = L ? -8 : 258, g = sv('g', { class: 'call' + k, 'aria-hidden': 'true' });
+      const t = sv('text', { x, y, 'text-anchor': L ? 'end' : 'start' }); t.append(sv('tspan', {}, n + ' '), sv('tspan', { class: 'ct' }, comma(v)));
+      const w = n.length * 12.5 + String(v).length * 8.5 + 10;                // 글자 사이 빈 곳도 눌리게 투명한 칸을 깝니다
+      g.append(sv('rect', { class: 'hit', x: L ? x - w : x - 2, y: y - 17, width: w + 2, height: 24 }), sv('line', { x1: L ? x + 4 : x - 4, y1: y - 5, x2: ax, y2: ay }), sv('circle', { cx: ax, cy: ay, r: 2.2 }), t); marks.append(hook(g));
+    }
+    if (n === D.own.region && !on) rings.append(sv('path', { class: 'ring own', d: r.d }));
+    if (on) rings.append(sv('path', { class: 'ring sel', d }));
+  });
+  rings.append(hl); svg.append(land, rings, marks);                       // 이름표가 테두리 위에 오게 합니다
+  const nv = c['전국'] || 0;
+  $('map').className = 'kmap num' + (sel ? ' sel' : '');
+  $('map').replaceChildren(svg, el('div', { class: 'mapfoot' },
+    el('button', { class: 'nation', 'aria-pressed': String(sel === '전국'), on: { click() { pick('전국'); } } }, '전국 공통', el('b', {}, comma(nv)), '건'),
+    el('div', { class: 'scale', 'aria-hidden': 'true' }, el('span', {}, '적음'), el('i'), el('span', {}, '많음'))));
+  $('mapNote').textContent = S.region ? '한 번 더 누르면 모든 지역이 나옵니다.' : '지역을 누르면 그 지역 보도만 나옵니다. 굵은 테두리가 ' + D.own.region + '입니다.';
 
   const o = tally(V.term.filter(r => V.pass(r, 'org')).filter(V.inSpan), r => r[R.orgs].split(', ')), cut = Object.keys(o).sort((a, b) => o[b] - o[a]).slice(0, 8);
   [D.own.name, S.org].forEach(n => { if (n && o[n] && !cut.includes(n)) cut.push(n); });
