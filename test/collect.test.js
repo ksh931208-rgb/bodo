@@ -113,3 +113,31 @@ test('화면에 올리기 전에 요약을 다듬는다', () => {
   assert.equal(lead('사진/부산광역시교육청 부산광역시교육청은 연수를 엶'), '부산광역시교육청은 연수를 엶');
   assert.equal(lead('2026년 유보통합 추진 계획을 발표함'), '2026년 유보통합 추진 계획을 발표함');
 });
+
+test('같은 소식을 다룬 보도를 묶는다 (2026년 12월 정답 120건)', () => {
+  const rows = require('./stories.json').rows, got = new Array(rows.length);
+  T.stories_(rows, ['유보통합']).forEach((m, n) => m.forEach(i => { got[i] = n; }));
+  let tp = 0, fp = 0, fn = 0; const wrong = [];
+  const seen = rows.map((r, i) => i).filter(i => rows[i].rel >= 2 && rows[i].at >= '2026-12-07' && rows[i].gold !== '?');
+  seen.forEach((i, x) => seen.slice(x + 1).forEach(j => {
+    const same = rows[i].gold && rows[i].gold === rows[j].gold, put = got[i] === got[j];
+    if (same && put) tp++; else if (put) { fp++; wrong.push(rows[i].title + ' + ' + rows[j].title); } else if (same) fn++;
+  }));
+  assert.deepEqual(wrong, [], '다른 소식을 묶었습니다');
+  assert.ok(tp / (tp + fn) >= 0.9, '같은 소식을 ' + Math.round(tp / (tp + fn) * 100) + '%만 묶었습니다');
+});
+
+test('비슷한 말을 써도 다른 소식은 묶지 않는다', () => {
+  const r = (at, region, title, a, b) => ({ at, region, title, a, b: b || '' });
+  const rows = [
+    r('2026-12-08', '경북', '경북교육청, 유보통합 추진 성과 공유회 개최…시범기관 만족도 94.6%', '경북교육청은 8일 구미 호텔금오산에서 유보통합 추진 성과 공유회를 개최함', '유치원·어린이집 관계자와 교육지원청 담당자가 참석함'),
+    r('2026-12-08', '경북', '경북교육청, 유보통합 시범기관 만족도 94.6%…현장 성과 공유', '경북교육청은 8일 구미 호텔금오산에서 유보통합 성과 공유회를 열고 시범기관 만족도를 발표함', ''),
+    r('2026-12-11', '경북', '경북교육청, 유치원·어린이집 교육 격차 줄인다…현장 맞춤형 수업컨설팅 성과 공유', '경북교육청은 11일 의성 인공지능교육관에서 유보통합 실행기반 컨설팅 성과 공유회를 개최함', '유치원·어린이집 관계자가 참석함'),
+    r('2026-10-27', '전국', '유치원 입학 앞두고 ‘다문화 우선’ 역차별 논란', '전국 시·도 교육청은 28일 모집요강 발표를 시작으로 내달 2일부터 유보통합포털 ‘유치원입학’ 시스템을 통해 공·사립유치원 신입생 모집에 돌입함'),
+    r('2026-10-27', '서울', '[교육 트렌드] 김호진 서울시의회 교육위원장, 안산초 노후 시설 점검', '서울시교육청은 2027학년도 서울 지역 공·사립유치원 신입생 모집을 11월 2일부터 유보통합포털의 ‘유치원입학’ 시스템을 통해 실시함'),
+  ];
+  const g = T.stories_(rows, ['유보통합']).map(m => m.sort().join(','));
+  assert.ok(g.includes('0,1'), '같은 날 같은 행사는 묶어야 합니다: ' + g.join(' | '));
+  assert.ok(g.includes('2'), '다른 날 열린 행사는 따로 둬야 합니다: ' + g.join(' | '));
+  assert.ok(g.includes('3') && g.includes('4'), '전국 기사와 지역 기사를 잘못 묶었습니다: ' + g.join(' | '));
+});

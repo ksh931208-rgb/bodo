@@ -417,6 +417,66 @@ function similar_(a, b) {
   return Math.max(n / (la + lb - n), small >= 7 ? n / small * 0.75 : 0);
 }
 
+/**
+ * 같은 소식을 다룬 보도를 묶습니다. 제목만 보면 언론사마다 뽑는 방식이 달라 놓치기 쉬워, 요약문의 낱말·행사 이름·날짜까지 함께 봅니다.
+ * items: [{ title, a, b, at, region }]  →  묶음마다 items의 번호 배열
+ * - 4일 안에 나온 같은 지역(또는 전국) 보도끼리만 비교합니다.
+ * - 요약에 적힌 행사 날짜(8일, 11일)가 서로 다르면 다른 행사로 보고 점수를 반으로 줄입니다.
+ * - 전국 보도와 지역 보도는 비슷한 말을 많이 써서 0.6배로 엄격하게 봅니다.
+ * - 평균 연결 방식이라, 두 소식을 함께 다룬 기사 하나 때문에 서로 다른 묶음이 이어지지 않습니다.
+ * 기준값은 2026년 12월 보도 120건에 정답을 달아 맞췄습니다(test/stories.json).
+ */
+const STORY = { days: 4, span: 6, th: 0.22, pair: 0.45, title: 0.25, body: 0.75, quote: 0.1, otherDay: 0.5, otherRegion: 0.6 };
+const STORY_STOP = ['유보통합', '교육청', '교육지원청', '유치원', '어린이집', '교육', '보육', '영유아', '유아'];
+function storyText_(s) {
+  return String(s || '').replace(/\[[^\]]*\]|【[^】]*】|\(종합\)|\(사진\)/g, ' ')
+    .replace(/\S{2,14}\s?=\s?[가-힣]{2,4}\s?기자\s?[|｜]?|[가-힣]{2,4}\s?(기자|특파원|CP)(?=\s|$|[|｜,])/g, ' ');       // 기자 이름은 비교하지 않습니다
+}
+function storyKey_(x, stop) {
+  let t = storyText_(x.title + ' ' + x.title + ' ' + (x.a || '') + ' ' + (x.b || ''));
+  stop.forEach(w => { t = t.split(w).join(' '); });
+  const g = {};
+  (t.match(/[가-힣A-Za-z0-9]+/g) || []).forEach(w => { if (/^\d+$/.test(w)) return; for (let i = 0; i < w.length - 1; i++) { const k = w.substr(i, 2); g[k] = (g[k] || 0) + 1; } });
+  const all = x.title + ' ' + (x.a || '') + ' ' + (x.b || ''), q = [], dd = new Set();
+  all.replace(/[‘'“"「『<]([^’'”"」』>]{4,40})[’'”"」』>]/g, (m, v) => { const k = v.replace(/20\d\d|[^가-힣A-Za-z0-9]/g, ''); if (k.length >= 4) q.push(k); });   // 따옴표 속 행사 이름
+  all.replace(/(?:^|[^\d.])(\d{1,2})일(?![간째차])/g, (m, v) => { if (+v >= 1 && +v <= 31) dd.add(+v); });                                           // 행사 날짜
+  return { tk: groupKey_(storyText_(x.title), stop.slice(0, 1)), g, q, dd, day: Math.floor(Date.parse(String(x.at).slice(0, 10)) / 864e5), reg: x.region || '' };
+}
+function stories_(items, keywords, opt) {
+  const O = Object.assign({}, STORY, opt), stop = (keywords || []).concat(STORY_STOP), N = items.length;
+  const d = items.map(x => storyKey_(x, stop)), df = {};
+  d.forEach(k => { for (const w in k.g) df[w] = (df[w] || 0) + 1; });
+  d.forEach(k => { let n = 0; k.w = {}; for (const w in k.g) { const v = Math.sqrt(k.g[w]) * Math.log(N / df[w]); if (v > 0) { k.w[w] = v; n += v * v; } } k.n = Math.sqrt(n) || 1; });
+  const cos = (x, y) => { let s = 0; const [p, q] = Object.keys(x.w).length < Object.keys(y.w).length ? [x, y] : [y, x]; for (const w in p.w) if (q.w[w]) s += p.w[w] * q.w[w]; return s / (x.n * y.n); };
+  const sim = (x, y) => {
+    const t = similar_(x.tk, y.tk), quote = x.q.some(a => y.q.some(b => a === b || (a.length >= 6 && b.length >= 6 && (a.includes(b) || b.includes(a))))) ? O.quote : 0;
+    const apart = x.dd.size && y.dd.size && ![...x.dd].some(v => y.dd.has(v));
+    return (Math.max(t, O.title * t + O.body * cos(x, y)) + quote) * (apart ? O.otherDay : 1) * (x.reg !== y.reg ? O.otherRegion : 1);
+  };
+  const order = items.map((x, i) => i).sort((i, j) => d[i].day - d[j].day), adj = items.map(() => new Map());
+  for (let a = 0; a < N; a++) for (let b = a + 1; b < N && d[order[b]].day - d[order[a]].day <= O.days; b++) {
+    const i = order[a], j = order[b], x = d[i], y = d[j];
+    if (x.reg !== y.reg && x.reg !== '전국' && y.reg !== '전국') continue;                                 // 다른 시도의 소식은 묶지 않습니다
+    const s = sim(x, y); if (s > 0.05) { adj[i].set(j, [s, s]); adj[j].set(i, [s, s]); }
+  }
+  const size = items.map(() => 1), lo = d.map(k => k.day), hi = lo.slice(), members = items.map((x, i) => [i]), alive = items.map(() => true);
+  for (;;) {                                                                                                   // 평균 점수가 가장 높은 두 묶음부터 합칩니다
+    let bi = -1, bj = -1, best = O.th;
+    for (let i = 0; i < N; i++) if (alive[i]) for (const [j, [s, top]] of adj[i]) {
+      if (j <= i) continue; const v = Math.max(s / (size[i] * size[j]), top >= O.pair ? O.th + 0.001 : 0);   // 평균이 낮아도 아주 닮은 한 쌍이 있으면 합칩니다
+      if (v > best && Math.max(hi[i], hi[j]) - Math.min(lo[i], lo[j]) <= O.span) { best = v; bi = i; bj = j; }
+    }
+    if (bi < 0) break;
+    for (const [k, [s, top]] of adj[bj]) {
+      if (k === bi) continue; const o = adj[bi].get(k) || [0, 0], v = [o[0] + s, Math.max(o[1], top)];
+      adj[bi].set(k, v); adj[k].set(bi, v.slice()); adj[k].delete(bj);
+    }
+    adj[bi].delete(bj); adj[bj] = new Map(); alive[bj] = false;
+    size[bi] += size[bj]; lo[bi] = Math.min(lo[bi], lo[bj]); hi[bi] = Math.max(hi[bi], hi[bj]); members[bi] = members[bi].concat(members[bj]);
+  }
+  return members.filter((m, i) => alive[i]);
+}
+
 /** 키워드마다 관련도를 매깁니다. 3 제목에 있음, 2 본문에서 중심 내용, 1 본문에 잠깐 나옴 */
 function relevance_(kws, title, text) {
   const out = {}, t = flat_(title), b = flat_(text);
@@ -474,4 +534,4 @@ const ymd_ = d => part_(d).slice(0, 10);
 const stamp_ = d => part_(d).slice(0, 16).replace('T', ' ');
 const id_ = s => crypto.createHash('md5').update(String(s), 'utf8').digest('hex').slice(0, 16);
 
-module.exports = { plain_, postDate_, decode_, text_, flat_, has_, split_, host_, query_, cleanUrl_, encodeUrl_, absUrl_, anchors_, dateIn_, iso_, robotsParse_, article_, lines_, cut_, parseKorea_, pageUrl_, parseBoard_, boardTitle_, rowAround_, parseRss_, summarize_, sentences_, short_, nounEnd_, stem_, around_, placeRules_, place_, sidoIn_, orgs_, groupKey_, similar_, relevance_, pressName_, allowed_, ymd_, stamp_, id_ };
+module.exports = { stories_, storyKey_, plain_, postDate_, decode_, text_, flat_, has_, split_, host_, query_, cleanUrl_, encodeUrl_, absUrl_, anchors_, dateIn_, iso_, robotsParse_, article_, lines_, cut_, parseKorea_, pageUrl_, parseBoard_, boardTitle_, rowAround_, parseRss_, summarize_, sentences_, short_, nounEnd_, stem_, around_, placeRules_, place_, sidoIn_, orgs_, groupKey_, similar_, relevance_, pressName_, allowed_, ymd_, stamp_, id_ };

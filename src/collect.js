@@ -211,7 +211,7 @@ async function collect(o) {
   });
 
   // 4) 같은 보도 묶기
-  group(data.articles, terms, now);
+  group(data.articles, terms);
 
   // 5) 요약: 묶음의 대표 기사는 원문을 읽어 다듬습니다. 원문은 저장하지 않습니다
   const permit = {}; cfg.sources.forEach(s => { if (s.permit) permit[s.name] = true; });
@@ -263,24 +263,10 @@ function deeper(a, text, kws, ignore) {
   return out;
 }
 
-function group(articles, terms, now) {
-  let floor = T.ymd_(new Date(now.getTime() - 21 * DAY)); const since = T.stamp_(now);
-  articles.forEach(a => { if (a.got === since && a.at < floor) floor = a.at.slice(0, 10); });
-  const pool = articles.filter(a => a.at >= floor).map(a => { const k = T.groupKey_(a.title, terms); return { a, k, sido: k.sido, day: Date.parse(a.at.slice(0, 10)) / DAY }; }).sort((x, y) => x.a.at < y.a.at ? -1 : 1);
-  const groups = [];
-  pool.forEach(x => {
-    let best = null, score = 0;
-    for (let i = groups.length - 1; i >= 0; i--) {
-      const g = groups[i];
-      if (x.day - g.last > 4 || (x.sido && g.sido && x.sido !== g.sido)) continue;   // 다른 시도의 소식은 제목이 닮아도 묶지 않습니다
-      for (const y of g.items) { const s = T.similar_(x.k, y.k); if (s > score) { score = s; best = g; } }
-    }
-    if (best && score >= 0.5) { best.items.push(x); best.last = Math.max(best.last, x.day); best.sido = best.sido || x.sido; }
-    else groups.push({ items: [x], last: x.day, sido: x.sido });
-  });
-  // 대표 기사: 기관이 낸 원문이 먼저, 그다음 이미 요약한 기사, 그다음 요약이 긴 기사
-  const worth = a => (a.type ? 5000 : 0) + a.sum * 1000 + (a.a + a.b).length;
-  groups.forEach(g => { const head = g.items.reduce((p, q) => worth(q.a) > worth(p.a) ? q : p).a; g.items.forEach(x => { x.a.group = head.id; }); });
+/** 같은 소식을 다룬 보도를 묶습니다. 묶는 방법은 text.js의 stories_에 있습니다. 화면을 만들 때(build.js)도 다시 묶습니다. */
+function group(articles, terms) {
+  const worth = a => (a.type ? 5000 : 0) + a.sum * 1000 + (a.a + a.b).length;      // 대표 기사: 기관이 낸 원문, 이미 원문을 읽은 기사, 요약이 긴 기사 순
+  T.stories_(articles, terms).forEach(m => { const head = m.map(i => articles[i]).reduce((p, q) => worth(q) > worth(p) ? q : p); m.forEach(i => { articles[i].group = head.id; }); });
 }
 
 /** Gemini 키가 있을 때만 씁니다. 한 번에 8건씩 2줄로 줄입니다. */

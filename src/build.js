@@ -1,7 +1,7 @@
 // data/와 site/를 합쳐 dist/에 올릴 사이트를 만듭니다.
 'use strict';
 const fs = require('fs'), path = require('path');
-const { readConfig, readData } = require('./collect.js');
+const { readConfig, readData, group } = require('./collect.js');
 const T = require('./text.js');
 
 /** 화면에 올리기 전에 요약을 다듬습니다. 앞에 붙은 [언론사 기자] 표시와 부제를 떼고, 한글 문서에서 벌어진 띄어쓰기를 붙입니다. */
@@ -18,6 +18,7 @@ const orgs = a => a.orgs.filter(n => !SIDE.includes(n) || (a.title + a.a + a.b).
 function payload(cfg, data, now, build) {
   const floor = T.ymd_(new Date(now.getTime() - 190 * 864e5)), set = cfg.settings, st = data.state;
   const skip = set.skipTitles || [], flat = x => x.replace(/\s/g, '');
+  group(data.articles, [].concat(...cfg.keywords.map(k => k.terms)));         // 묶는 방법을 고치면 지난 보도에도 바로 반영되게 화면을 만들 때마다 다시 묶습니다
   const rows = data.articles.filter(a => a.at >= floor && cfg.overrides[a.id] !== '숨김' && !skip.some(w => flat(a.title).includes(flat(w)))).map(a => {
     const rel = {}; cfg.keywords.forEach((k, i) => { if (a.rel[k.name]) rel[i] = a.rel[k.name]; });
     return [a.id, a.at, a.type, a.title, (set.press || {})[a.press] || a.press, lead(a.a), lead(a.b), a.region, orgs(a).join(', '), a.url, rel, a.group, cfg.overrides[a.id] || ''];
